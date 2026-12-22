@@ -1,0 +1,21 @@
+# Local data, credentials and generated outputs
+.env
+.env.*
+!.env.example
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.claude/settings.local.json
+CLAUDE.local.md
+private/
+data/
+runs/
+artifacts/
+*.log
+*.npz
+*.h5
+*.pt
+*.ckpt
