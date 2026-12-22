@@ -7,28 +7,37 @@ and item outline a route to the front, inside the arm's length and in front of t
 items never closes a route, so every blocked item yields a valid cut "these items cannot all be present".
 The integer program is solved to optimality each round. Its value always bounds the capacity from above;
 when a round needs no new cut, the bound is attained by that layout.
-Arm collisions, IK and motion planning are ignored, so the true capacity can only be lower.
+Links 1 to 5, IK and motion planning are ignored (and links 6 and 7 too unless the case says so), so the true capacity can only be lower.
 """
 import argparse
 import json
 import time
 
+import mujoco
 import numpy as np
 from scipy import ndimage, optimize, sparse
 
 from .extract import FRONT, HALF_WIDTH, TOL, Shelf
-from .footprint import SLACK, X, Y, behind_wall, clearance
+from .footprint import SLACK, STEP, X, Y, behind_wall, clearance
 
 CELLS = [(r, c) for r in range(6) for c in range(6)]
 
+# (name, item radius, hand outline, gap in metres[, also require link6 and link7 to clear the items at the grasp])
+CASES = (("reference, planner carry outline, 6 mm", 0.018, "rule", 0.006), ("reference, real hand, 0 mm", 0.018, "solid", 0.0),
+         ("thinnest RIMOR item, planner carry outline, 6 mm", 0.013, "rule", 0.006),
+         ("reference, real hand, 5 mm", 0.018, "solid", 0.005),
+         ("reference, real hand and wrist, 5 mm", 0.018, "solid", 0.005, True),
+         ("thinnest RIMOR item, real hand and wrist, 5 mm", 0.013, "solid", 0.005, True),
+         ("reference, real hand and wrist, 0 mm", 0.018, "solid", 0.0, True))
+
 
 class Planar:
-    def __init__(self, size, height, outline="rule"):
+    def __init__(self, size, height, outline, gap, wrist=False):
         obj = dict(id="i00", shape="cylinder", size=size, height=height, color="blue")
         s = Shelf([obj], {"i00": (0, 0)})
         self.xy = [s.e.cell_xy(c) for c in CELLS]
         gx, gy = np.meshgrid(X, Y, indexing="ij")
-        gap = (s.TS.CARRY_GAP if outline == "rule" else 0.0) - SLACK
+        margin, gap = gap, gap - SLACK
         base = ~((gx > FRONT - size) & (abs(gy) > HALF_WIDTH + SLACK - size)) & (gx <= 0.685 + SLACK - size)
         grasps = s.grasps("i00")
         self.az = sorted({g["azimuth_deg"] for g in grasps})
@@ -41,6 +50,25 @@ class Planar:
         self.at = [(int(round((p[0] - X[0]) / STEP)), int(round((p[1] - Y[0]) / STEP))) for p in self.xy]
         self.outside = X <= FRONT - size - TOL
         self.memo = {}
+        self.wrist = self.wrist_table(s, grasps, margin) if wrist else None
+
+    def wrist_table(self, s, grasps, margin):
+        """[yaw][target cell]: rows are (grasp height, joint-7 angle), columns say which cells may be occupied."""
+        e, d, c = s.e, s.e.ik_data, int(s.e._col_ids[0])
+        d.qpos[:] = e.data.qpos
+        mujoco.mj_kinematics(e.model, d)
+        z, away = d.geom_xpos[c][2], {}
+        table = [[None] * len(CELLS) for _ in self.az]
+        for k, az in enumerate(self.az):
+            gs = [g for g in grasps if g["azimuth_deg"] == az]
+            for dr in range(-5, 6):
+                for dc in range(-5, 6):               # only the offset between target and other item matters
+                    d.geom_xpos[c] = [*(np.array(self.xy[0]) + 0.075 * np.array([dr, dc])), z]
+                    away[dr, dc] = np.concatenate([s.wrist_gaps(np.array(g["position"]), g["R"], [c])[:, 0] >= margin
+                                                   for g in gs])
+            for t, (r0, c0) in enumerate(CELLS):
+                table[k][t] = np.stack([away[r - r0, q - c0] for r, q in CELLS], 1)
+        return table
 
     def leaves(self, t, present, k):
         """Route for the item at cell t with the given other cells occupied, at yaw index k?"""
@@ -49,7 +77,8 @@ class Planar:
             i, j = self.at[t]
             others = [b for b in present if b != t]
             free = self.open[k].copy()
-            if free[i, j] and not (others and self.block[k][others, i, j].any()):
+            wrist = self.wrist is None or not others or self.wrist[k][t][:, others].all(1).any()
+            if wrist and free[i, j] and not (others and self.block[k][others, i, j].any()):
                 if others:
                     free &= ~self.block[k][others].any(0)
                 lab, _ = ndimage.label(free, np.ones((3, 3)))
@@ -116,11 +145,10 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", required=True)
     ap.add_argument("--seconds", type=float, default=1500)
+    ap.add_argument("--case", type=int, choices=range(len(CASES)))
     a, out = ap.parse_args(), {}
-    for name, size, outline in (("reference, planner rule", 0.018, "rule"),
-                                ("reference, real hand at zero margin", 0.018, "solid"),
-                                ("thinnest RIMOR item, planner rule", 0.013, "rule")):
+    for name, size, *rest in CASES if a.case is None else [CASES[a.case]]:
         print(name, flush=True)
-        out[name] = capacity(Planar(size, 0.15, outline), seconds=a.seconds)
+        out[name] = capacity(Planar(size, 0.15, *rest), seconds=a.seconds)
         print(name, out[name], flush=True)
         json.dump(out, open(a.out, "w"), indent=1)

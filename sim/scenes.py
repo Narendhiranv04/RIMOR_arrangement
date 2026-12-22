@@ -31,6 +31,13 @@ def two_aisle(n):
     return [divmod(c, 6) for c in aisle(n)]
 
 
-def scene(kind, n):
+def wide_aisle(n=20):
+    """One two-column aisle in the middle: columns 0, 1, 4 and 5, front rows first."""
+    return [(r, c) for r in range(6) for c in (0, 1, 4, 5)][:n]
+
+
+def scene(kind, n, layout=None):
+    """layout: None for two aisles, 'wide', or an explicit list of cells."""
     objs = inventory(kind, n)
-    return objs, {o["id"]: c for o, c in zip(objs, two_aisle(n))}
+    cells = two_aisle(n) if layout is None else wide_aisle(n) if layout == "wide" else [tuple(c) for c in layout]
+    return objs, {o["id"]: c for o, c in zip(objs, cells)}

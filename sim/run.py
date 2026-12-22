@@ -3,7 +3,10 @@
   python -m sim.run empty   --out out/empty.jsonl
   python -m sim.run layouts --out out/layouts.jsonl
   python -m sim.run relocate --out out/relocate.jsonl
+  GRID_MM=1 python -m sim.run wide --only fine21 --out out/fine.jsonl     (and --only wrist21)
   python -m sim.run geometry --out out/geometry.jsonl     (planar verdicts only)
+  python -m sim.run source --out out/source.jsonl         (cross-check with the unmodified planner)
+  python -m sim.run wide --out out/wide.jsonl             (one two-column aisle, and the capacity optima)
 """
 import argparse
 import json
@@ -16,9 +19,17 @@ from pathlib import Path
 import numpy as np
 
 from .footprint import Slice, clearance, min_removals, turning_connected
-from .scenes import inventory, scene
+from .scenes import inventory, scene, wide_aisle
 
 KINDS = ("nominal", "mixed0", "mixed1", "mixed2")
+# the layout returned by sim.capacity for the real hand at 5 mm
+PLANAR22 = [(r, c) for r in range(4) for c in (0, 1, 4, 5)] + [(4, 1), (4, 4), (5, 0), (5, 2), (5, 3), (5, 5)]
+# and for the real hand and wrist at 5 mm
+WRIST21 = [(0, c) for c in range(6)] + [(1, 0), (1, 2), (1, 3), (1, 4), (1, 5), (2, 0), (2, 1), (3, 0), (3, 1),
+                                        (4, 1), (4, 5), (5, 0), (5, 2), (5, 3), (5, 4)]
+# the same on a 1 mm grid, where fewer narrow gaps are left to the grid allowance
+FINE21 = [(0, c) for c in range(6)] + [(1, 0), (1, 1), (1, 2), (1, 3), (1, 5), (2, 4), (2, 5), (3, 4), (3, 5),
+                                       (4, 0), (4, 4), (5, 1), (5, 2), (5, 3), (5, 5)]
 TRACES = None
 
 
@@ -39,6 +50,7 @@ def geometry(s, name):
     from .footprint import SLACK
     r = s.TS.footprint_radius(s.objs[name])
     p, others = s.e.obj_pos(name)[:2], s.others(name)
+    gap = s.gap
     res = dict(rule=[], rule_proof=[], reach_proof=[], solid_proof=[], narrow=[], over=[])
     seen, hands, allow, grasps = set(), {}, {}, s.grasps(name)
     z, tops = s.e.table_z, {o["name"]: o["height"] for o in s.e.objects}
@@ -52,12 +64,11 @@ def geometry(s, name):
         if az in seen:
             continue
         seen.add(az)
-        hand, solid = s.hand(g["open_width"]), s.solid(g["width"])
+        hand, solid = s.route_hand(g), s.solid(g["width"])
         hands[az] = hand
         allow[az] = s.reach_mask([h for h in grasps if h["azimuth_deg"] == az])
         mk = lambda h, gap, hw=HALF_WIDTH, ok=None, slack=SLACK: Slice(az, others, h, r, gap, FRONT, hw, tol=TOL, slack=slack,
                                                        outline=s.outline(g["width"]), allow=ok).connected(p)
-        gap = s.TS.CARRY_GAP
         for k, ok in (("rule", mk(hand, gap, slack=0)), ("rule_proof", mk(hand, gap)),
                       ("reach_proof", mk(hand, gap, ok=allow[az])),
                       ("solid_proof", mk(solid, 0.0)), ("narrow", mk(hand, gap, 0.225))):
@@ -73,8 +84,21 @@ def geometry(s, name):
         res["solid_removals"] = n
         res["turning_proof"] = turning_connected(p, sorted(seen), others, s.true_hand(w, reach=0.155), r, 0.155,
                                                  half_width=HALF_WIDTH, outline=s.true_outline(w, reach=0.155))
-    if not res["reach_proof"]:
-        n, gone, az = min_removals(p, sorted(seen), others, hands, r, s.TS.CARRY_GAP, slack=SLACK,
+    # link6 and link7 at the grasp, over every joint-7 angle: needs a yaw that also passes the tests above
+    res["wrist_proof"], res["wrist_real_mm"], must = [], {}, {}
+    for az in seen:
+        must[az] = None
+        for g in [g for g in grasps if g["azimuth_deg"] == az]:
+            ok, alone, room = s.wrist_at(name, g)
+            if room is None:
+                continue
+            must[az] = set(alone) if must[az] is None else must[az] & set(alone)
+            if az in res["reach_proof"]:
+                res["wrist_real_mm"][az] = max(res["wrist_real_mm"].get(az, -99), round(1000 * room, 1))
+                if ok and az not in res["wrist_proof"]:
+                    res["wrist_proof"].append(az)
+    if not res["wrist_proof"]:
+        n, gone, az = min_removals(p, sorted(seen), others, hands, r, gap, slack=SLACK, must=must,
                                     outline=s.outline(2 * s.objs[name]["size"]), allow=allow)
         names = [o["name"] for o in s.e.objects if o["name"] != name]
         res["removals"] = dict(count=n, items=[names[k] for k in gone or []], az=az)
@@ -112,17 +136,29 @@ def job(j):
     key, t0 = j["key"], time.process_time()
     try:
         if j["mode"] == "geometry":
-            objs, cells = scene(j["kind"], j["n"])
-            s, name = Shelf(objs, cells), objs[j["item"]]["id"]
+            objs, cells = scene(j["kind"], j["n"], j.get("layout"))
+            s, name = Shelf(objs, cells, j.get("carry", "rule")), objs[j["item"]]["id"]
             out = dict(cls="GEOMETRY", geometry=geometry(s, name), cell=list(cells[name]))
+        elif j["mode"] == "source":
+            # independent of the planar test: can the unmodified source planner bring the item to the empty front row?
+            objs, cells = scene(j["kind"], j["n"])
+            s, name, out = Shelf(objs, cells), objs[j["item"]]["id"], dict(cls="NO_PLAN", goals={})
+            del s.e._object_hits                      # drop this study's wrapper: source checks only
+            for goal in ((0, 1), (0, 4), (0, 0), (0, 5)):
+                plan, info = s.A.query(s.e, name, goal)
+                out["goals"][str(goal)] = info["azimuth"] if plan else None
+                if plan:
+                    out["cls"] = "MOVED"
+                    break
+            out["cell"] = list(cells[name])
         elif j["mode"] == "empty":
             o = inventory("nominal", 1)
             s = Shelf(o, {o[0]["id"]: tuple(j["cell"])})
             out = extract_target(s, o[0]["id"], key, all_grasps=True)
         elif j["mode"] == "layout":
-            objs, cells = scene(j["kind"], j["n"])
+            objs, cells = scene(j["kind"], j["n"], j.get("layout"))
             name = objs[j["item"]]["id"]
-            s = Shelf(objs, cells)
+            s = Shelf(objs, cells, j.get("carry", "rule"))
             geo = geometry(s, name)
             out = extract_target(s, name, key)
             out.update(geometry=geo, cell=list(cells[name]), item=objs[j["item"]])
@@ -131,6 +167,8 @@ def job(j):
                     out["cls"] = "GEOM_BLOCKED"
                 elif not geo["reach_proof"]:
                     out["cls"] = "REACH_BLOCKED"
+                elif not geo["wrist_proof"]:
+                    out["cls"] = "WRIST_BLOCKED"
         else:
             out = relocate(j, key)
         return dict(j, **out, cpu_total=round(time.process_time() - t0, 1))
@@ -169,9 +207,18 @@ def relocate(j, key):
 def jobs(mode):
     if mode == "empty":
         return [dict(mode="empty", cell=[r, c], key=f"empty/r{r}c{c}") for r in range(6) for c in range(6)]
+    if mode == "wide":
+        return [dict(mode="layout", kind=k, n=len(layout), item=i, layout=layout, carry=carry, key=f"{tag}/{carry}/{k}/i{i:02d}")
+                for tag, layout, carry, kinds in (("wide20", wide_aisle(20), "mesh", KINDS), ("wide20", wide_aisle(20), "rule", KINDS[:1]),
+                                                  ("planar22", PLANAR22, "mesh", KINDS[:1]), ("wrist21", WRIST21, "mesh", KINDS[:1]),
+                                                  ("fine21", FINE21, "mesh", KINDS[:1]))
+                for k in kinds for i in range(len(layout))]
+    if mode == "source":
+        return [dict(mode="source", kind=k, n=20, item=i, key=f"{k}/n20/i{i:02d}") for k in KINDS for i in range(20)]
     if mode in ("layouts", "geometry"):
-        return [dict(mode=mode.removesuffix("s"), kind=k, n=n, item=i, key=f"{k}/n{n}/i{i:02d}")
-                for k in KINDS for n in (20, 24, 25) for i in range(n)]
+        two = [dict(mode=mode.removesuffix("s"), kind=k, n=n, item=i, key=f"{k}/n{n}/i{i:02d}")
+               for k in KINDS for n in (20, 24, 25) for i in range(n)]
+        return two if mode == "layouts" else two + [dict(j, mode="geometry") for j in jobs("wide")]
     out = []
     for k in KINDS:
         objs, cells = scene(k, 25)
@@ -188,7 +235,7 @@ def init(traces):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("mode", choices=["empty", "layouts", "relocate", "geometry"])
+    ap.add_argument("mode", choices=["empty", "layouts", "relocate", "geometry", "source", "wide"])
     ap.add_argument("--out", required=True)
     ap.add_argument("--workers", type=int, default=8)
     ap.add_argument("--only", default="")

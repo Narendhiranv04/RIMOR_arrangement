@@ -4,17 +4,21 @@ At a fixed yaw the hand and item translate together, so the configuration space 
 slice: the item centre (x, y). A slice is free where every other item keeps `gap` from the
 hand outline and from the carried item. No arm, no IK, no simulator.
 """
+import os
+
 import numpy as np
 from scipy import ndimage, sparse
 from scipy.sparse import csgraph
 
-STEP = 0.0025
+STEP = float(os.environ.get("GRID_MM", 2.5)) / 1000    # a finer grid tightens the proofs and changes nothing else
+TABLE = 0.002 if STEP == 0.0025 else STEP / 2
 X = np.arange(0.03, 0.665, STEP)
 Y = np.arange(-0.365, 0.3651, STEP)
 FAR = 10.0
-# Any real motion passes within half a grid diagonal of the nodes, and the hand table is good to 1 mm.
+# Any real motion passes within half a grid diagonal of the nodes. The hand table is good to 1 mm at the default
+# spacing (tested), and to half its own diagonal at any spacing, since a distance changes no faster than position.
 # A test that lowers every limit by SLACK can therefore call a route possible by mistake, never impossible.
-SLACK = STEP * 2 ** 0.5 / 2 + 0.001
+SLACK = STEP * 2 ** 0.5 / 2 + (0.001 if TABLE == 0.002 else TABLE * 2 ** 0.5 / 2)
 
 
 def rect_distance(rects):
@@ -42,11 +46,11 @@ def hull_distance(polys):
 
 
 class Hand:
-    """Distance to a hand outline, tabulated at 2 mm in the hand frame. Interpolation error < 1 mm.
+    """Distance to a hand outline, tabulated in the hand frame. See SLACK for its error.
 
     Points off the table take its border value, at least 0.07 m, which is beyond every item radius.
     """
-    U, V, H = (-0.10, 0.40), (-0.20, 0.20), 0.002
+    U, V, H = (-0.10, 0.40), (-0.20, 0.20), TABLE
 
     def __init__(self, distance):
         u = np.arange(self.U[0], self.U[1], self.H)
@@ -167,10 +171,11 @@ class Slice:
 
 
 def min_removals(p, azimuths, others, hands, r_item, gap, limit=5, front=0.155, half_width=0.365, tol=0.005,
-                 outline=None, wall=0.0, allow=None, slack=0.0):
+                 outline=None, wall=0.0, allow=None, slack=0.0, must=None):
     """Fewest other items to delete before some yaw has a route. Exact for the grid test, up to limit.
 
     Moving an item cannot help more than deleting it, so this bounds relocations from below.
+    must: for each yaw, items known to block the grasp itself, or None if the yaw is impossible.
     Returns (count, removed indices, azimuth), or (limit + 1, None, None).
     """
     gx, gy = np.meshgrid(X, Y, indexing="ij")
@@ -183,10 +188,10 @@ def min_removals(p, azimuths, others, hands, r_item, gap, limit=5, front=0.155, 
         ok_az = ok if outline is None else ok & ~behind_wall(gx, gy, az, outline, back, wall)
         if allow is not None:
             ok_az = ok_az & allow[az]
-        if not ok_az[i, j]:
+        first = must[az] if must is not None else ()
+        if not ok_az[i, j] or first is None:
             continue
-        must = [k for k in range(len(others)) if block[k, i, j]]
-        level, seen = {frozenset(must)}, set()
+        level, seen = {frozenset(k for k in range(len(others)) if block[k, i, j] or k in first)}, set()
         while level:
             size = len(next(iter(level)))
             if size >= best[0]:

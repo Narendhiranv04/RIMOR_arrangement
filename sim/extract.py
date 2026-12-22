@@ -24,8 +24,12 @@ STATIC = ("base", "floor_board", "back_wall", "ceiling", "front_step", "pedestal
 
 
 class Shelf:
-    def __init__(self, objs, cells):
+    def __init__(self, objs, cells, carry="rule"):
+        """carry: 'rule' routes with the source's simplified hand outline (6 mm gap); 'mesh' routes with
+        the real hand outline (5 mm gap). Either way every waypoint passes the source's 5 mm mesh check."""
+        self.carry = carry
         self.A, self.TS = teacher()
+        self.gap = self.TS.CARRY_GAP if carry == "rule" else self.TS.OBJECT_MARGIN
         self.A.RRT_ITERS = RRT_ITERS
         self.objs = {o["id"]: o for o in objs}
         self.e = e = self.A.build(objs, cells)
@@ -94,6 +98,72 @@ class Shelf:
                 out |= d2 <= (self.longest + 0.005) ** 2
         return out
 
+    def _wrist_sweep(self, step_deg=1.0):
+        """Poses of the link6 and link7 geoms relative to the pads, for every joint-7 angle."""
+        if not hasattr(self, "sweep"):
+            e, m, d = self.e, self.e.model, mujoco.MjData(self.e.model)
+            ids = [g for g in self.links if m.body(m.geom_bodyid[g]).name in ("link6", "link7")]
+            assert {m.body(m.geom_bodyid[g]).name for g in ids} == {"link6", "link7"}
+            rel, others = [], np.random.default_rng(1).uniform(-1, 1, (2, 6))
+            for a in np.radians(np.arange(-180, 180, step_deg)):
+                poses = []
+                for q in others:                             # joints 1-6 must not matter
+                    d.qpos[e.qadr] = [*q, a]
+                    mujoco.mj_kinematics(m, d)
+                    p, R = d.site_xpos[e.site_id], d.site_xmat[e.site_id].reshape(3, 3)
+                    poses.append(np.concatenate([np.c_[(d.geom_xpos[ids] - p) @ R,
+                                                       (R.T @ d.geom_xmat[ids].reshape(-1, 3, 3)).reshape(-1, 9)]]))
+                assert np.allclose(*poses, atol=1e-6), "link6 does not depend on joint 7 alone"
+                rel.append(poses[0])
+            # farthest point of those geoms from the joint-7 axis (the approach axis): error of the angle step
+            far = max(np.hypot(r[0], r[1]) + m.geom_rbound[g] for g, r in zip(ids, rel[0]))
+            self.sweep = ids, rel, float(far * np.radians(step_deg / 2))
+        return self.sweep
+
+    def wrist_gaps(self, p, R, geoms, cap=0.012):
+        """Gap (m, capped) of link6 and link7 from each geom with the pads at (p, R), one row per joint-7 angle.
+
+        The angle-step error is added, so a gap is never understated. Link7 is fixed to the hand and link6 turns
+        about the approach axis with joint 7 alone, so the rows cover every arm configuration at this hand pose.
+        """
+        m, d = self.e.model, self.e.ik_data                   # geoms must already be placed in d
+        ids, rel, err = self._wrist_sweep()
+        at = np.array([d.geom_xpos[c] for c in geoms]).reshape(-1, 3)
+        # upright columns and items: compare in plan, on their radius
+        far = np.array([m.geom_size[c][0] * 2 ** 0.5 for c in geoms])
+        out = np.full((len(rel), len(geoms)), cap)
+        for row, T in zip(out, rel):
+            for k, x in zip(ids, T):
+                d.geom_xpos[k] = p + R @ x[:3]
+                d.geom_xmat[k] = (R @ x[3:].reshape(3, 3)).ravel()
+                near = np.hypot(*(at - d.geom_xpos[k])[:, :2].T) < m.geom_rbound[k] + far + cap
+                for c in np.flatnonzero(near):
+                    row[c] = min(row[c], mujoco.mj_geomDistance(m, d, k, int(geoms[c]), cap, None))
+        return out + err
+
+    def wrist_at(self, name, g):
+        """At this grasp: (some joint-7 angle keeps the source margins, others that alone rule out every angle,
+        best gap from the items' real shapes, None if the shelf alone rules it out)."""
+        e, m, d = self.e, self.e.model, self.e.ik_data
+        d.qpos[:] = e.data.qpos
+        mujoco.mj_kinematics(m, d)
+        i, p, R = e.obj_id(name), np.array(g["position"]), g["R"]
+        idx = [j for j in range(len(e._col_ids)) if j != i]
+        ids, rel, err = self._wrist_sweep()
+        shelf = []
+        for T in rel:
+            for k, x in zip(ids, T):
+                d.geom_xpos[k], d.geom_xmat[k] = p + R @ x[:3], (R @ x[3:].reshape(3, 3)).ravel()
+            shelf.append(min(mujoco.mj_geomDistance(m, d, k, c, 0.01, None) for k in ids for c in self.static) + err)
+        shelf = np.array(shelf) >= self.TS.STATIC_MARGIN
+        if not shelf.any():
+            return False, [], None
+        if not idx:
+            return True, [], 0.01
+        cols = self.wrist_gaps(p, R, [int(e._col_ids[j]) for j in idx])[shelf] >= self.TS.OBJECT_MARGIN
+        real = self.wrist_gaps(p, R, [int(e._obj_geoms[j][0]) for j in idx])[shelf]
+        return bool(cols.all(1).any()), np.flatnonzero(~cols.any(0)).tolist(), float(real.min(1).max())
+
     # ---- checks
     def _hits(self, q, margin=None, every=False):
         """The planner's object check, plus the item in hand when one is attached."""
@@ -147,14 +217,17 @@ class Shelf:
                                                  for k, (lo, hi) in enumerate(self.TS.HAND_BANDS)]))
         return self.rule[key]
 
+    def route_hand(self, g):
+        return self.hand(g["open_width"]) if self.carry == "rule" else self.solid(g["open_width"])
+
     def others(self, name, with_self=False):
         return [(*self.e.obj_pos(o["name"])[:2], self.TS.footprint_radius(o)) for o in self.e.objects
                 if with_self or o["name"] != name]
 
     def slice(self, name, g, carry=True):
         r = self.TS.footprint_radius(self.objs[name])
-        return Slice(g["azimuth_deg"], self.others(name, not carry), self.hand(g["open_width"]), r,
-                     self.TS.CARRY_GAP, FRONT, HALF_WIDTH, with_item=carry, tol=TOL,
+        return Slice(g["azimuth_deg"], self.others(name, not carry), self.route_hand(g), r,
+                     self.gap, FRONT, HALF_WIDTH, with_item=carry, tol=TOL,
                      outline=self.outline(g["width"]), wall=self.TS.STATIC_MARGIN)
 
     # ---- arm

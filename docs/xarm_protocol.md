@@ -28,6 +28,7 @@ Written before any run. Changes are appended at the end with a reason.
 | VERIFIED | Full plan found and executed in MuJoCo: item held, outside, nothing else moved more than 4 mm |
 | GEOM_BLOCKED | No route for the hand and item outline at any of the 16 azimuths, on a grid test that errs towards "possible". A proof within the stated rules, not for other grasps or rules |
 | REACH_BLOCKED | The outline alone has a route, but every such route needs the wrist further from the shoulder than the arm is long. Also a proof |
+| WRIST_BLOCKED | (added later) Hand and reach allow a route, but at every such grasp links 6 and 7 come within 5 mm of an item column, or 3 mm of the shelf, at every joint-7 angle. A proof |
 | NO_PLAN | Geometry allows a route but no plan was found. The furthest failure is recorded: IK, structure, arm against item, or free-move search. Never read as infeasible |
 | EXEC_FAIL | A plan was found but execution did not verify |
 
@@ -60,3 +61,10 @@ At most 8 worker processes at low priority. Other jobs on the host take preceden
 - **Grid allowance.** A brute-force test showed the start cell was treated differently in two routines. The review that followed found the wall and aperture limits had no allowance for grid error, so "proved" was too strong. Every limit is now relaxed by 2.8 mm in the proof tests, and all planar verdicts are recomputed. Simulated plans are unaffected.
 - **Hand-only entry.** Added for the item at (5, 1), to decide whether the proposed relocation can start at all.
 - **Capacity bound.** Added `sim/capacity.py`, because one failing layout does not show that every 20-item layout fails. It bounds how many items can leave directly over all layouts, using only the planar test.
+
+## Changes after the layout verdicts
+
+- **Unmodified-planner check.** The study's planner uses the planar test as a gate, so its failures cannot confirm that test. The source planner, untouched, is asked to move each item of the 20-item layouts to the empty front row.
+- **Other layouts.** One two-column aisle (`wide20`), and the layouts found by the capacity bound (`planar22`, `wrist21`), to test whether the failure belongs to the two-aisle layout or to the arm.
+- **Real hand outline.** These layouts are routed with the outline of the real hand meshes at the source's 5 mm item margin, because the source's simplified carry outline alone would block them. The first version of this run kept the 6 mm gate by mistake and never tried inner items with 5.4 mm of room. It was fixed and rerun; the counts did not change but the reasons did.
+- **Wrist test.** Link 7 is fixed to the hand and link 6 turns with joint 7 alone, so one angle sweep covers every arm configuration at a hand pose. Added after the rerun showed links 5 and 6 hitting the opposite column. Checked against 33 IK solutions.
