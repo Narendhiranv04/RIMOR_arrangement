@@ -1,0 +1,264 @@
+"""Replay the saved joint paths of sim.witness in a fresh simulator, one uninterrupted run per target, and check them again.
+
+  python -m sim.replay --layout L.json --traces out/witness_traces --tag k3m8/ --out out/replay.jsonl
+  python -m sim.replay --layout L.json --traces out/witness_traces --tag k3m8/ --film 4,3 --to docs/figures
+  python -m sim.replay --layout L.json --out out/replay.jsonl --draw --to docs/figures
+
+No planner is used. Each run starts from the stocked shelf and executes the relocations and the delivery without a reset. It passes if
+every relocated item ends upright on the board in its new cell, no other item moves more than 4 mm during any step, and
+the target is carried out upright (within 10 degrees until all of it is outside), crosses only inside the opening, and is
+still held at the handoff pose. That pose is the source's: it holds the item level, just in front of the shelf, so the
+joint move to it can swing the item back over the front strip. back_in_mm reports by how much.
+"""
+import argparse
+import json
+import os
+from multiprocessing import get_context
+from pathlib import Path
+
+import numpy as np
+
+from .arm import CELLS
+from .reach import XY
+
+
+def steps_of(file):
+    z, steps = np.load(file), {}
+    for k in sorted(z.files):
+        i, _, phase = k.split("_", 2)
+        v = z[k]
+        steps.setdefault(int(i), []).append((phase, None if phase == "close" else float(v) if v.ndim == 0 else v.astype(float)))
+    return [steps[i] for i in sorted(steps)]
+
+
+def run(job, frames=None):
+    from .extract import FRONT, Shelf, extent_x
+    from .scenes import inventory
+    import mujoco
+    cells, target, file, placed = job
+    objs = inventory("nominal", len(cells))
+    s = Shelf(objs, {o["id"]: c for o, c in zip(objs, cells)}, carry="mesh")
+    e, at, rows = s.e, {c: f"i{k:02d}" for k, c in enumerate(cells)}, []
+    for c, xy in (placed or {}).items():                                       # where loading really left the items
+        a = e.obj_qadr[e.obj_id(at[c])]
+        e.data.qpos[a:a + 2] = xy
+    mujoco.mj_forward(e.model, e.data)
+    plans = steps_of(file)
+    for n, plan in enumerate(plans):
+        last = n == len(plans) - 1
+        near = plan[2][1][-1]                                                  # the item gripped is the one nearest the grasp pose
+        d = mujoco.MjData(e.model)
+        d.qpos[:] = e.data.qpos
+        d.qpos[e.qadr] = near
+        mujoco.mj_forward(e.model, d)
+        grip = d.site_xpos[e.site_id][:2]
+        src = min(at, key=lambda c: np.linalg.norm(e.obj_pos(at[c])[:2] - grip))
+        name = at.pop(src)
+        o, seen = s.objs[name], [[0, 0.0]]                                     # (mm inside the front plane, tilt) while it moves
+
+        def watch(sh):
+            b = e.data.body(name)
+            R = b.xmat.reshape(3, 3)
+            seen.append([1000 * (extent_x(o, b.xpos, R) - FRONT), float(np.degrees(np.arccos(np.clip(R[2, 2], -1, 1))))])
+            if frames:
+                frames(sh)
+        r = s.execute(name, dict(plan=plan), frames=watch)
+        z = np.array(seen)
+        gone = np.flatnonzero(z[1:, 0] <= -5)
+        r["tilt_until_out"] = round(float(z[1:][:gone[0] + 1 if len(gone) else None, 1].max()), 1)
+        r["back_in_mm"] = round(float(max(0, z[1:][gone[0]:, 0].max())), 1) if len(gone) else None    # later overlap with the shelf's front strip
+        if last:
+            rows.append(dict(item=src, to=None, ok=bool(r["verified"]) and src == target and r["tilt_until_out"] < 10, **r))
+            break
+        dst = tuple(int(x) for x in (e.cell_of(name) or (-1, -1))[:2])
+        tilt = float(np.degrees(np.arccos(np.clip(e.data.body(name).xmat.reshape(3, 3)[2, 2], -1, 1))))
+        flat = abs(float(e.obj_pos(name)[2]) - e.table_z - s.objs[name]["height"] / 2) < 0.003
+        rows.append(dict(item=src, to=dst, tilt=round(tilt, 2), off_mm=round(1000 * float(np.linalg.norm(e.obj_pos(name)[:2] - e.cell_xy(dst))), 1),
+                         ok=dst in CELLS and dst not in at and flat and tilt < 2 and r["max_moved_mm"] <= 4, **r))
+        at[dst] = name
+    drift = {c: round(1000 * float(np.linalg.norm(e.obj_pos(n)[:2] - e.cell_xy(c))), 1) for c, n in at.items()}
+    return dict(target=target, relocations=len(plans) - 1, ok=len(rows) == len(plans) and all(r["ok"] for r in rows), steps=rows,
+                worst_offset_mm=max(drift.values(), default=0))
+
+
+def stock(cells, order, folder, tag, slip, front):
+    """Load an empty shelf with the unloading paths reversed: each item starts in the hand at the handoff pose, or
+    (front) upright just outside the opening, where the carry path begins. The handoff pose points the hand down, so
+    the item slides along the fingers there.
+    slip: cell -> how far the item ended from its cell in an earlier pass. It is handed over shifted by that much."""
+    import mujoco
+    from .extract import Shelf
+    from .scenes import inventory
+    objs = inventory("nominal", len(cells))
+    s = Shelf(objs, {o["id"]: c for o, c in zip(objs, cells)}, carry="mesh")
+    e, rows, m = s.e, [], s.e.model
+    home = {c: e.obj_pos(f"i{k:02d}").copy() for k, c in enumerate(cells)}
+    adr = {c: (e.obj_qadr[e.obj_id(f"i{k:02d}")], m.body(f"i{k:02d}").dofadr[0]) for k, c in enumerate(cells)}
+    away = [c for c in cells]
+
+    def hold_away():                                                           # items not loaded yet wait far from the shelf
+        for n, c in enumerate(away):
+            a, v = adr[c]
+            e.data.qpos[a:a + 7] = [3 + 0.2 * n, 3, 0.1, 1, 0, 0, 0]
+            e.data.qvel[v:v + 6] = 0
+    step0 = e.step
+
+    def step(n=1):
+        for _ in range(n):
+            hold_away()
+            step0(1)
+    e.step = step
+    for n in reversed(range(len(order))):
+        c, plan = tuple(order[n]), steps_of(folder / f"{tag}unload{n:02d}.npz")[0]
+        p, name = {k: v for k, v in plan}, f"i{cells.index(c):02d}"
+        before = {q: e.obj_pos(f"i{cells.index(q):02d}").copy() for q in cells if q not in away}
+        start = p["lift_carry"][-1] if front else p["carry_out"][-1]
+        # the item sits in the hand as it did when it was gripped at its cell
+        d = mujoco.MjData(m)
+        d.qpos[:] = e.data.qpos
+        d.qpos[e.qadr] = p["reach"][-1]
+        mujoco.mj_forward(m, d)
+        R0, x0 = d.site_xmat[e.site_id].reshape(3, 3).copy(), d.site_xpos[e.site_id].copy()
+        e.data.qpos[e.qadr] = start
+        e.data.qvel[:] = 0
+        mujoco.mj_forward(m, e.data)
+        R1, x1 = e.data.site_xmat[e.site_id].reshape(3, 3).copy(), e.data.site_xpos[e.site_id].copy()
+        away.remove(c)
+        a, v = adr[c]
+        quat = np.zeros(4)
+        mujoco.mju_mat2Quat(quat, (R1 @ R0.T).ravel())
+        e.data.qpos[a:a + 3], e.data.qpos[a + 3:a + 7] = x1 + R1 @ (R0.T @ (home[c] - slip.get(c, 0) - x0)), quat
+        e.data.qpos[e.grip_qadr] = e._finger_q(p["open"])
+        e.q_cmd = start.copy()
+        e.data.ctrl[e.act_arm] = e.q_cmd
+        e.set_gripper_width(p["open"])
+        gravity, m.opt.gravity[:] = m.opt.gravity.copy(), 0                    # until the fingers have closed
+        mujoco.mj_forward(m, e.data)
+        e.set_gripper(False)
+        e.wait(400)
+        m.opt.gravity[:] = gravity
+        e.wait(200)
+        for phase in ("lift_carry",) if front else ("carry_out", "lift_carry"):
+            q = p[phase][::-1]
+            e.execute(e.segment_traj(dict(kind="joint" if phase == "carry_out" else "cart", q=q)))
+        e.set_gripper_width(p["open"])
+        e.wait(300)
+        e.execute(e.segment_traj(dict(kind="cart", q=p["reach"][::-1])))
+        e.execute(e.segment_traj(dict(kind="joint", q=p["to_front"][::-1])))
+        moved = max([1000 * float(np.linalg.norm(e.obj_pos(f"i{cells.index(q):02d}") - x)) for q, x in before.items()], default=0)
+        off = 1000 * float(np.linalg.norm(e.obj_pos(name)[:2] - home[c][:2]))
+        up = float(e.data.body(name).xmat.reshape(3, 3)[2, 2])
+        ok = tuple((e.cell_of(name) or ())[:2]) == c and abs(e.obj_pos(name)[2] - home[c][2]) < 0.003 and up > 0.999 and moved <= 4
+        rows.append(dict(cell=c, ok=bool(ok), off_mm=round(off, 1), max_moved_mm=round(moved, 1)))
+        if not ok:
+            break
+    for r in rows:
+        r["xy"] = [round(float(v), 5) for v in e.obj_pos(f"i{cells.index(r['cell']):02d}")[:2]]
+    return rows
+
+
+def film(job, to):
+    """One frame when an item is gripped and one when it is set down or handed over, for each step."""
+    import mujoco
+    from PIL import Image
+    seen = []
+    run(job, lambda s: seen.append(s.e.data.qpos.copy()) if not seen or np.max(np.abs(seen[-1] - s.e.data.qpos)) > 0.04 else None)
+    from .extract import Shelf
+    from .scenes import inventory
+    objs = inventory("nominal", len(job[0]))
+    e = Shelf(objs, {o["id"]: c for o, c in zip(objs, job[0])}, carry="mesh").e
+    view, cam, d = mujoco.Renderer(e.model, 720, 960), mujoco.MjvCamera(), mujoco.MjData(e.model)
+    cam.lookat[:], cam.distance, cam.azimuth, cam.elevation = [0.35, -0.05, 0.66], 1.25, 20, -48
+    tiles = []
+    for k in np.linspace(0, len(seen) - 1, 9).astype(int)[1:]:
+        d.qpos[:] = seen[k]
+        mujoco.mj_forward(e.model, d)
+        view.update_scene(d, cam)
+        tiles.append(view.render())
+    Image.fromarray(np.vstack([np.hstack(tiles[:4]), np.hstack(tiles[4:])])).resize((1600, 600)).save(to / f"replay_r{job[1][0]}c{job[1][1]}.png")
+
+
+def draw(cells, rows, to):
+    """Left: relocations per item. Right: the steps of the hardest request."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from matplotlib.patches import FancyBboxPatch
+    ink, soft = "#191919", "#666666"
+    blues = ["#cde2fb", "#86b6ef", "#3987e5", "#184f95"]
+    need = {tuple(r["target"]): r["relocations"] for r in rows if r["ok"]}
+    hard = max(rows, key=lambda r: (r["ok"], r["relocations"], r["target"]))
+    fig, ax = plt.subplots(1, 2, figsize=(9, 5))
+
+    def board(a, title):
+        a.set(xlim=(-.45, 6), ylim=(-.75, 6.05), aspect="equal")
+        a.axis("off")
+        a.set_title(title, fontsize=10, color=ink, loc="left", pad=10)
+        a.text(3, -.25, "front opening", ha="center", va="top", fontsize=8, color=soft)
+        for k in range(6):
+            a.text(-.1, k + .5, str(k), ha="right", va="center", fontsize=7, color=soft)
+            a.text(k + .5, -.03, str(k), ha="center", va="top", fontsize=7, color=soft)
+
+    def cell(a, c, face, text="", color=ink):
+        a.add_patch(FancyBboxPatch((c[1] + .05, c[0] + .05), .9, .9, boxstyle="round,pad=0,rounding_size=.1", fc=face, ec="none"))
+        a.text(c[1] + .5, c[0] + .5, text, ha="center", va="center", color=color, fontsize=11)
+    board(ax[0], "Relocations executed to serve each item")
+    for c in CELLS:
+        n = need.get(c)
+        cell(ax[0], c, "#f1f1f1" if c not in cells else "#ffffff" if n is None else blues[n], "" if c not in cells else "?" if n is None else str(n),
+             "white" if n is not None and n > 1 else ink)
+    t = tuple(hard["target"])
+    board(ax[1], f"Hardest request: item at row {t[0]}, column {t[1]}")
+    moves = [(tuple(s["item"]), tuple(s["to"])) for s in hard["steps"][:-1]]
+    for c in CELLS:
+        cell(ax[1], c, "#f1f1f1" if c not in cells else "#d9d9d9")
+    cell(ax[1], t, blues[3], "out", "white")
+    for k, (a, b) in enumerate(moves, 1):
+        cell(ax[1], a, blues[1], str(k))
+        ax[1].annotate("", (b[1] + .5, b[0] + .62), (a[1] + .5, a[0] + .25), arrowprops=dict(arrowstyle="-|>", color="#f47230", lw=1.8, connectionstyle="arc3,rad=.12"))
+        ax[1].text(b[1] + .5, b[0] + .3, str(k), ha="center", va="center", fontsize=9, color=ink)
+    fig.tight_layout()
+    fig.savefig(to / "three_moves.png", dpi=170, bbox_inches="tight", pad_inches=0.15)
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--layout", required=True)
+    ap.add_argument("--traces", type=Path)
+    ap.add_argument("--tag", default="")
+    ap.add_argument("--out", type=Path)
+    ap.add_argument("--front", action="store_true", help="--load: hand items over upright in front of the shelf")
+    ap.add_argument("--passes", type=int, default=1, help="--load: repeat, handing items over shifted by the slip seen before")
+    ap.add_argument("--placed", type=Path, help="start from the positions a --load run ended with")
+    ap.add_argument("--film")
+    ap.add_argument("--draw", action="store_true")
+    ap.add_argument("--to", type=Path)
+    ap.add_argument("--workers", type=int, default=4)
+    ap.add_argument("--load", action="store_true", help="execute the loading sequence into an empty shelf")
+    a = ap.parse_args()
+    os.nice(15)
+    lay = json.load(open(a.layout))
+    cells = [tuple(c) for c in lay["layout"]]
+    file = lambda t: a.traces / f"{a.tag.replace('/', '_')}r{t[0]}c{t[1]}.npz"
+    if a.load:
+        slip = {}
+        for k in range(a.passes):
+            rows = stock(cells, lay["unload"], a.traces, a.tag.replace("/", "_"), slip, a.front)
+            print("pass", k + 1, "loaded", sum(r["ok"] for r in rows), "largest offset, mm", max(r["off_mm"] for r in rows), [(r["cell"], *(np.round(1000 * (r["xy"] - XY[CELLS.index(r["cell"])]), 1).tolist())) for r in rows], flush=True)
+            for r in rows:
+                slip[r["cell"]] = slip.get(r["cell"], 0) + (0.5 if k else 1) * np.array([*(r["xy"] - XY[CELLS.index(r["cell"])]), 0])
+        a.out.write_text("".join(json.dumps(r) + "\n" for r in rows))
+        print(sum(r["ok"] for r in rows), "of", len(cells), "loaded")
+    elif a.film:
+        t = tuple(map(int, a.film.split(",")))
+        film((cells, t, file(t), None), a.to)
+    elif a.draw:
+        draw(cells, [json.loads(x) for x in a.out.read_text().splitlines()], a.to)
+    else:
+        placed = a.placed and {tuple(r["cell"]): r["xy"] for r in map(json.loads, a.placed.read_text().splitlines())}
+        with get_context("spawn").Pool(min(a.workers, 8)) as pool:
+            rows = pool.map(run, [(cells, t, file(t), placed) for t in cells], chunksize=1)
+        a.out.write_text("".join(json.dumps(r) + "\n" for r in rows))
+        for r in rows:
+            print(r["target"], r["relocations"], "ok" if r["ok"] else "FAIL", r["worst_offset_mm"], [(s["item"], s["to"], s["ok"], s["max_moved_mm"], s["tilt_until_out"], s["back_in_mm"]) for s in r["steps"]])
+        print(sum(r["ok"] for r in rows), "of", len(rows), "served; most relocations", max(r["relocations"] for r in rows))

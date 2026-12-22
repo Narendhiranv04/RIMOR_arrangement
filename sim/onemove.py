@@ -23,9 +23,11 @@ cells_of = lambda s: [k for k in ALL if s >> k & 1]
 
 
 class Judge:
-    def __init__(self, tables, margin, moves, shift=False, joined=False):
-        """shift: a moved item needs an empty cell to go to, not the front (the exact need, for lower bounds)."""
+    def __init__(self, tables, margin, moves, shift=False, joined=False, real=False):
+        """shift: a moved item needs an empty cell to go to, not the front (the exact need, for lower bounds).
+        real: every moved item must be set down in a reachable cell and stays there (exact at grid resolution)."""
         self.R, self.moves, self.shift, self.memo = load(tables, margin=margin, joined=joined), moves, shift, {}
+        self.real = real
         self.budget = float("inf")
 
     def ok(self, t, s, k=None):
@@ -43,6 +45,10 @@ class Judge:
             near = d(t, s)[1] if k == 1 else s
             self.memo[key] = any(self.movable(o, s) and self.ok(t, s & ~BIT[o], k - 1) for o in cells_of(near & s & ~BIT[t]))
         return self.memo[key]
+
+    def good(self, t, s):
+        """The test the search uses. With `real`, ok() is a cheap necessary condition tried first."""
+        return self.ok(t, s) and (not self.real or self.least(t, s) is not None)
 
     def movable(self, o, s):
         """shift: some empty cell can take the item, with the hand getting out again. Otherwise: the item can leave."""
@@ -79,11 +85,11 @@ class Judge:
 
     def cut(self, t, s, rng):
         """A smallest set containing t (no member can be dropped) that still fails."""
-        keep = s
+        keep, test = s, self.good if self.ok(t, s) else self.ok
         if not self.moves:
             keep = self.R.direct(t, s)[1] | BIT[t]
         for o in rng.permutation(cells_of(keep & ~BIT[t])):
-            if not self.ok(t, keep & ~BIT[int(o)]):
+            if not test(t, keep & ~BIT[int(o)]):
                 keep &= ~BIT[int(o)]
         return keep
 
@@ -113,7 +119,7 @@ def work(job):
         for k, us in new:
             mine[k] += [u for u in us if u not in mine[k]]
     n = [(len(R.routes[k]), len(R.blocks[k])) for k in range(72)]
-    fail = not J.ok(t, s)
+    fail = not J.good(t, s)
     cuts = {J.cut(t, s, np.random.default_rng((seed, t, k))) for k in range(3)} if fail else set()
     return t, fail, cuts, [(k, R.routes[k][n[k][0]:]) for k in range(72) if len(R.routes[k]) > n[k][0]], \
         [(k, R.blocks[k][n[k][1]:]) for k in range(72) if len(R.blocks[k]) > n[k][1]]
@@ -143,8 +149,8 @@ def propose(cuts, items, bound, rng, it):
     return np.array([v.value(y) for y in x]) > 0.5, bound, "ok"
 
 
-def solve(tables, margin, moves, items, workers, seconds, save=None, shift=False, joined=False, log=print):
-    setup = tables, margin, moves, shift, joined
+def solve(tables, margin, moves, items, workers, seconds, save=None, shift=False, joined=False, real=False, log=print):
+    setup = tables, margin, moves, shift, joined, real
     judge = Judge(*setup)
     cuts, t0, rng, bound, it = [], time.time(), np.random.default_rng(0), 36, 0
     news = [], []
@@ -193,10 +199,11 @@ if __name__ == "__main__":
     ap.add_argument("--workers", type=int, default=7)
     ap.add_argument("--seconds", type=float, default=3600)
     ap.add_argument("--shift", action="store_true", help="a moved item needs a reachable empty cell, not the front (for lower bounds)")
+    ap.add_argument("--real", action="store_true", help="moved items need a real parking cell and stay there")
     ap.add_argument("--joined", action="store_true", help="only front poses joined to the ready pose (a stronger rule, for witnesses)")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
     os.nice(15)
-    r = solve(a.tables, a.margin, a.moves, a.items, min(a.workers, 7), a.seconds, a.out + ".cuts", a.shift, a.joined)
+    r = solve(a.tables, a.margin, a.moves, a.items, min(a.workers, 7), a.seconds, a.out + ".cuts", a.shift, a.joined, a.real)
     print(r)
-    json.dump(dict(r, moves=a.moves, shift=a.shift, joined=a.joined, tables=a.tables, margin=a.margin), open(a.out, "w"), indent=1)
+    json.dump(dict(r, moves=a.moves, shift=a.shift, joined=a.joined, real=a.real, tables=a.tables, margin=a.margin), open(a.out, "w"), indent=1)

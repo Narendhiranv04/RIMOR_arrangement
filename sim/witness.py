@@ -14,18 +14,19 @@ import time
 from multiprocessing import get_context
 from pathlib import Path
 
+import mujoco
 import numpy as np
 
 from .arm import CELLS, NPHI, Arm
-from .extract import Shelf
+from .extract import FRONT, Shelf
 from .onemove import Judge, cells_of
 from .reach import AX, AY, BIT, GX, bits
 from .scenes import inventory
 
 
 class Bench:
-    def __init__(self, folder, margin, moves):
-        self.arm, self.last = Arm(), None
+    def __init__(self, folder, margin, moves, placed=None):
+        self.arm, self.last, self.placed = Arm(), None, placed or {}
         self.judge = Judge(folder, margin, moves, joined=True)
         self.R = self.judge.R
         self.margin = max(0.005, margin - 0.002)                # between nodes; never below the source's 5 mm
@@ -33,13 +34,20 @@ class Bench:
 
     def shelf(self, cells):
         objs = inventory("nominal", len(cells))
-        return Shelf(objs, {o["id"]: c for o, c in zip(objs, cells)}, carry="mesh")
+        s = Shelf(objs, {o["id"]: c for o, c in zip(objs, cells)}, carry="mesh")
+        for k, c in enumerate(cells):                                          # start from where loading left the items
+            if c in self.placed:
+                a = s.e.obj_qadr[s.e.obj_id(f"i{k:02d}")]
+                s.e.data.qpos[a:a + 2] = self.placed[c]
+        mujoco.mj_forward(s.e.model, s.e.data)
+        return s
 
     def straight(self, s, d, path, R, z, first, name, approach):
-        """The hand's way in along table nodes, ending in a straight approach of at least 70 mm, as the source does."""
+        """The hand's way in along table nodes, ending in a straight approach: 70 mm or more as the source does
+        if possible, else shorter, else along the nodes only. Every step is checked in all cases."""
         where = np.searchsorted(d["first"], path, side="right") - 1
         pts = np.stack([AX[where // len(AY)], AY[where % len(AY)]], 1)
-        for back in (0.13, 0.11, 0.09, 0.07):
+        for back in (0.13, 0.11, 0.09, 0.07, 0.05, 0.03):
             h = pts[-1] - approach[:2] * back
             far = np.linalg.norm(pts - h, axis=1)
             for k in np.flatnonzero(far < 0.03)[np.argsort(far[far < 0.03])][:4]:
@@ -47,7 +55,7 @@ class Bench:
                 b = a and self.dense(s, d, path[-1:], R, z, a[-1], name=name, start=h)
                 if b:
                     return a + b
-        return None
+        return self.dense(s, d, path, R, z, first, name=name)
 
     def dense(self, s, d, path, R, z, first, carried=None, name=None, start=None, end=None):
         """Joint path along table nodes at hand height z, checked at every step. None if a step fails.
@@ -169,14 +177,15 @@ class Bench:
                         yield d, r
 
     def free(self, s, a, b):
-        for seed in range(3):
+        for seed in range(8):
             q, _ = s.free(a, b, seed)
             if q is not None:
                 return q
         return None
 
-    def plan(self, s, name, cell, others, goal=None):
-        """Yield executable plans to deliver the item, or to put it at cell `goal`."""
+    def plan(self, s, name, cell, others, goal=None, strict=True):
+        """Yield executable plans to deliver the item, or to put it at cell `goal`.
+        strict: a delivered item is carried upright until all of it is outside, before the joint-space move to the handoff."""
         e, t = s.e, CELLS.index(tuple(cell))
         e._focus(e.obj_id(name))
         grasps = {(g["azimuth_deg"], g["grasp_level"]): g for g in s.grasps(name)}   # their order depends on the item
@@ -202,7 +211,11 @@ class Bench:
                         continue
                     reach = reach + down
                 up = self.vertical(s, reach[-1], pg[:2], R, pg[2], pg[2] + lift)
-                out = up and self.dense(s, d, carry, R, pg[2] + lift, up[-1], held)
+                end = None
+                if goal is None and strict:
+                    n = int(np.searchsorted(d["first"], carry[-1], side="right")) - 1
+                    end = np.array([FRONT - 0.03, AY[n % len(AY)]]), d["key"][carry[-1]] >> 3
+                out = up and self.dense(s, d, carry, R, pg[2] + lift, up[-1], held, end=end)
                 if not out:
                     why.append("carry" if up else "lift")
                     continue
@@ -212,12 +225,17 @@ class Bench:
                     continue
                 head = [("open", g["open_width"]), ("to_front", start), ("reach", reach), ("close", None)]
                 if goal is None:
-                    s.carried = held
-                    home = self.free(s, out[-1], s.q_off)
-                    s.carried = None
-                    if home is not None:
-                        yield dict(az=g["azimuth_deg"], level=g["grasp_level"], plan=head + [("lift_carry", up + out), ("carry_out", home)])
-                    else:
+                    found = 0
+                    for seed in range(8):                                       # a few different ways to the handoff
+                        s.carried, e._check_width = held, g["open_width"]
+                        home, _ = s.free(out[-1], s.q_off, seed)
+                        s.carried = None
+                        if home is not None:
+                            found += 1
+                            yield dict(az=g["azimuth_deg"], level=g["grasp_level"], plan=head + [("lift_carry", up + out), ("carry_out", home)])
+                        if found == 3:
+                            break
+                    if not found:
                         why.append("free move out")
                     continue
                 xy = e.cell_xy(goal)
@@ -228,7 +246,6 @@ class Bench:
                 snap = e.data.qpos.copy()                                       # look at the scene as it will be
                 a = e.obj_qadr[e.obj_id(name)]
                 e.data.qpos[a:a + 2] = xy
-                import mujoco
                 mujoco.mj_forward(e.model, e.data)
                 try:
                     # the way out is a checked way in, reversed, on the arm branch the hand is on
@@ -251,9 +268,8 @@ class Bench:
             finally:
                 e._check_width, s.carried = None, None
 
-    def serve(self, cells, target, moves, tries=3):
+    def serve(self, cells, target, moves, tries=6):
         """One request from the stocked state: the relocations in `moves`, then the delivery."""
-        import mujoco
         s = self.shelf(cells)
         e, at, rec, steps = s.e, {c: f"i{k:02d}" for k, c in enumerate(cells)}, dict(target=target, moves=moves, runs=[], why=[]), []
         for src, dst in [*moves, (target, None)]:
@@ -282,21 +298,19 @@ class Bench:
                 at[tuple(dst)] = name
         return dict(rec, ok=True, steps=steps)
 
-    def unload(self, cells, order):
-        """Checked routes for emptying the shelf in this order. Reversed, they load it."""
-        import mujoco
+    def unload(self, cells, order, n):
+        """A checked route for item number n of this unloading order, after the ones before it have gone.
+        Reversed, the routes load the shelf."""
         s = self.shelf(cells)
-        e, at, out = s.e, {c: f"i{k:02d}" for k, c in enumerate(cells)}, []
-        for n, c in enumerate(order):
-            name = at.pop(tuple(c))
-            p = next(iter(self.plan(s, name, c, bits(CELLS.index(x) for x in at))), None)
-            out.append(dict(cell=c, ok=p is not None, az=p and p["az"], why=None if p else self.why))
-            if p is None:
-                break
-            a = e.obj_qadr[e.obj_id(name)]
-            e.data.qpos[a:a + 3] = [3 + 0.2 * n, 3, 0.1]                        # gone
-            mujoco.mj_forward(e.model, e.data)
-        return out
+        e, left = s.e, [tuple(c) for c in order[n:]]
+        for k, c in enumerate(cells):
+            if c not in left:
+                a = e.obj_qadr[e.obj_id(f"i{k:02d}")]
+                e.data.qpos[a:a + 3] = [3 + 0.2 * k, 3, 0.1]
+        mujoco.mj_forward(e.model, e.data)
+        c = left[0]
+        p = next(iter(self.plan(s, f"i{cells.index(c):02d}", c, bits(CELLS.index(x) for x in left[1:]))), None)
+        return dict(cell=c, ok=p is not None, why=self.why), p and [p["plan"]]
 
     @staticmethod
     def first(it, n):
@@ -318,17 +332,22 @@ def job(j):
     t0, (key, cells, target, moves, order) = time.time(), j
     try:
         if target is None:
-            r = B.unload(cells, order)
-            return dict(key=key, ok=all(x["ok"] for x in r) and len(r) == len(cells), steps=r, seconds=round(time.time() - t0)), None
+            r, plans = B.unload(cells, order, moves)
+            return dict(r, key=key, seconds=round(time.time() - t0)), plans
         t, s = CELLS.index(target), bits(CELLS.index(c) for c in cells)
-        tried = []
+        tried, dead = [], []
         for k in range(moves + 1):                                             # fewest relocations first
-            for seq in B.first(B.judge.sequences(s, t, k), 12):
-                if len(seq) != k:
+            n = 0
+            for seq in B.first(B.judge.sequences(s, t, k), 400):
+                if len(seq) != k or any(seq[:len(x)] == x for x in dead):      # the same start fails the same way
                     continue
+                if n == 12:
+                    break
+                n += 1
                 rec = B.serve(cells, target, seq)
                 if rec["ok"]:
                     return dict({x: v for x, v in rec.items() if x != "steps"}, key=key, tried=tried, seconds=round(time.time() - t0)), rec["steps"]
+                dead.append(seq[:sum(x["ok"] for x in rec["runs"]) + 1])
                 tried.append((seq, rec["why"], [(x["ok"], x["slip_mm"], x["max_moved_mm"], x["aperture_violations"]) for x in rec["runs"]]))
         return dict(key=key, target=target, ok=False, tried=tried, seconds=round(time.time() - t0)), None
     except Exception:
@@ -346,6 +365,8 @@ if __name__ == "__main__":
     ap.add_argument("--out", required=True)
     ap.add_argument("--workers", type=int, default=7)
     ap.add_argument("--tag", default="")
+    ap.add_argument("--placed", help="output of sim.replay --load: start from those positions")
+    ap.add_argument("--only", help="one target, as row,column")
     a = ap.parse_args()
     lay = json.load(open(a.layout))
     cells = [tuple(c) for c in lay["layout"]]
@@ -354,11 +375,14 @@ if __name__ == "__main__":
     traces = out.parent / "witness_traces"
     traces.mkdir(exist_ok=True)
     jobs = [(f"{a.tag}r{c[0]}c{c[1]}", cells, c, a.moves, None) for c in reversed(cells)]
+    if a.only:
+        jobs = [j for j in jobs if "{},{}".format(*j[2]) == a.only]
+    placed = a.placed and {tuple(r["cell"]): r["xy"] for r in map(json.loads, open(a.placed))}
     if a.unload:
-        jobs.insert(0, (f"{a.tag}unload", cells, None, 0, lay["unload"]))
+        jobs = [(f"{a.tag}unload{n:02d}", cells, None, n, lay["unload"]) for n in range(len(cells))] + jobs
     done = {json.loads(x)["key"] for x in out.read_text().splitlines()} if out.exists() else set()
     jobs = [j for j in jobs if j[0] not in done]
-    with get_context("spawn").Pool(min(a.workers, 8), init, (a.tables, a.margin, a.moves)) as pool, out.open("a") as f:
+    with get_context("spawn").Pool(min(a.workers, 8), init, (a.tables, a.margin, a.moves, placed)) as pool, out.open("a") as f:
         for r, steps in pool.imap_unordered(job, jobs):
             f.write(json.dumps(r) + "\n"); f.flush()
             if steps:
@@ -366,4 +390,4 @@ if __name__ == "__main__":
                                     **{f"{i}_{k:02d}_{ph}": np.asarray(0.0 if v is None else v, np.float32)
                                        for i, plan in enumerate(steps) for k, (ph, v) in enumerate(plan)})
             print(r["key"], "ok" if r["ok"] else "FAIL", r.get("moves"), [(x["ok"], x["slip_mm"], x["max_moved_mm"], x["off_mm"]) for x in r.get("runs", [])],
-                  r.get("seconds"), "" if r["ok"] else str(r.get("tried", r.get("steps")))[:900], r.get("error", ""), flush=True)
+                  r.get("seconds"), "" if r["ok"] else str(r.get("tried", r.get("why")))[:900], r.get("error", ""), flush=True)
