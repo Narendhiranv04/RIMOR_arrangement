@@ -17,13 +17,18 @@ NAMES = {"nominal": "Identical cylinders", "mixed0": "Mixed set 0", "mixed1": "M
 
 
 def load(runs):
-    """Layout records, with the geometry pass (corrected grid allowance, wrist test) replacing the first one.
+    """Layout records with the final planar verdicts.
 
+    geometry.jsonl replaces the verdicts stored with the first runs. fine.jsonl and retry_*.jsonl were run on the
+    1 mm grid, carry their own verdicts and replace earlier records of the same target.
     Keys: (kind, n) for two aisles, (tag, carry, kind) for the other layouts."""
-    lines = lambda f: [json.loads(x) for x in (runs / f).read_text().splitlines()]
-    geo, out = {r["key"]: r["geometry"] for r in lines("geometry.jsonl")}, defaultdict(dict)
-    for r in lines("layouts.jsonl") + lines("wide.jsonl"):
-        r["geometry"] = g = geo[r["key"]]
+    lines = lambda f: [json.loads(x) for x in f.read_text().splitlines()]
+    geo, out = {r["key"]: r["geometry"] for r in lines(runs / "geometry.jsonl")}, defaultdict(dict)
+    rows = [dict(r, geometry=geo[r["key"]]) for f in ("layouts", "wide") for r in lines(runs / f"{f}.jsonl") if r["key"] in geo]
+    for f in [runs / "fine.jsonl", *sorted(runs.glob("retry_*.jsonl"))]:
+        rows += lines(f)
+    for r in rows:
+        g = r["geometry"]
         if r["cls"] not in ("VERIFIED", "EXEC_FAIL"):
             r["cls"] = ("GEOM_BLOCKED" if not g["rule_proof"] else "REACH_BLOCKED" if not g["reach_proof"] else
                         "WRIST_BLOCKED" if not g["wrist_proof"] else "NO_PLAN")
@@ -75,8 +80,8 @@ def maps(data, to):
     fig.tight_layout(rect=(0, .05, 1, .985))
     fig.savefig(to / "access_map.png", dpi=150)
     fig, axes = plt.subplots(1, 3, figsize=(10.5, 5.0))
-    for ax, k, t in zip(axes, (("wide20", "mesh", "nominal"), ("planar22", "mesh", "nominal"), ("wrist21", "mesh", "nominal")),
-                        ("One two-column aisle", "Most items by hand and reach", "Most items with the wrist added")):
+    for ax, k, t in zip(axes, (("wide20", "mesh", "nominal"), ("closed21", "mesh", "nominal"), ("open19", "mesh", "nominal")),
+                        ("One two-column aisle", "Model optimum, fingers closed", "Model optimum, fingers open")):
         grid(ax, data[k], t)
     legend(fig)
     fig.suptitle("Identical cylinders, real hand outline: no other tested layout is shown to reach zero moves", fontsize=11, color=INK)
@@ -107,7 +112,7 @@ def why(to):
     from .extract import Shelf
     from .scenes import scene
     views = [(None, (3, 2), 180.0, "One-column aisles, straight in:\nthe hand overlaps the items ahead"),
-             (None, (3, 2), 225.0, "One-column aisles, turned:\nthe hand still overlaps the item ahead"),
+             (None, (3, 2), 225.0, "One-column aisles, turned:\nthe hand is too long for the aisle"),
              ("wide", (2, 1), 90.0, "Two-column aisle, sideways:\nthe hand fits, the wrist does not"),
              (None, (2, 0), 270.0, "Outer column, from the open side:\nfits (extracted in simulation)")]
     fig, axes = plt.subplots(1, 4, figsize=(15, 4.4))
@@ -196,7 +201,8 @@ def summary(data, runs):
         turn = sum(r["geometry"].get("turning_proof") is False for r in d.values())
         over = sum(not r["geometry"]["over"] for r in d.values())
         assert all(r["geometry"]["wrist_proof"] and "removals" not in r["geometry"] for r in d.values() if r["cls"] == "VERIFIED")
-        print(f"{'/'.join(map(str, k)):22}: {dict(c)} | layout lower bound {least(d)} at {hard} | real hand, zero margin, "
+        skipped = sum(r["cls"] == "NO_PLAN" and all(t["stage"] == "outline" for t in r["tried"]) for r in d.values())
+        print(f"{'/'.join(map(str, k)):22}: {dict(c)}, of the undecided {skipped} never reached the arm | layout lower bound {least(d)} at {hard} | real hand, zero margin, "
               f"blocked {solid}, even turning {turn} | hand cannot fit even without virtual columns {over} | "
               f"narrow aperture opens none {sum(not r['geometry']['narrow'] for r in d.values())}")
     wrist = [max(r["geometry"]["wrist_real_mm"].values(), default=None) for d in data.values() for r in d.values()

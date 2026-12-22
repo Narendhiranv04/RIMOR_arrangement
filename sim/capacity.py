@@ -1,6 +1,6 @@
 """How many identical items can all leave directly under the planar hand-and-reach model?
 
-  python -m sim.capacity --out out/capacity.json
+  GRID_MM=1 python -m sim.capacity --out out/capacity.json
 
 A bound over all layouts, not a layout optimizer. An item leaves directly if some yaw gives its hand
 and item outline a route to the front, inside the arm's length and in front of the back wall. Deleting
@@ -22,13 +22,17 @@ from .footprint import SLACK, STEP, X, Y, behind_wall, clearance
 
 CELLS = [(r, c) for r in range(6) for c in range(6)]
 
-# (name, item radius, hand outline, gap in metres[, also require link6 and link7 to clear the items at the grasp])
-CASES = (("reference, planner carry outline, 6 mm", 0.018, "rule", 0.006), ("reference, real hand, 0 mm", 0.018, "solid", 0.0),
-         ("thinnest RIMOR item, planner carry outline, 6 mm", 0.013, "rule", 0.006),
-         ("reference, real hand, 5 mm", 0.018, "solid", 0.005),
-         ("reference, real hand and wrist, 5 mm", 0.018, "solid", 0.005, True),
-         ("thinnest RIMOR item, real hand and wrist, 5 mm", 0.013, "solid", 0.005, True),
-         ("reference, real hand and wrist, 0 mm", 0.018, "solid", 0.0, True))
+# (name, item radius, hand outline, margin in metres, links 6 and 7 must also clear the items at the grasp)
+# "open": real hand with the fingers pre-opened, as every check of the source planner has them. The source margin is 5 mm.
+# "solid": fingers at the item's width, a looser test than the source's.
+CASES = (("reference, open hand and wrist, 5 mm", 0.018, "open", 0.005, True),
+         ("reference, open hand and wrist, 3 mm", 0.018, "open", 0.003, True),
+         ("reference, open hand and wrist, 0 mm", 0.018, "open", 0.0, True),
+         ("thinnest RIMOR item, open hand and wrist, 5 mm", 0.013, "open", 0.005, True),
+         ("reference, closed hand and wrist, 5 mm", 0.018, "solid", 0.005, True),
+         ("reference, open hand without wrist, 5 mm", 0.018, "open", 0.005, False),
+         ("reference, planner carry outline, 6 mm", 0.018, "rule", 0.006, False),
+         ("thinnest RIMOR item, planner carry outline, 6 mm", 0.013, "rule", 0.006, False))
 
 
 class Planar:
@@ -44,7 +48,7 @@ class Planar:
         self.open, self.block = [], []
         for az in self.az:
             gs = [g for g in grasps if g["azimuth_deg"] == az]
-            hand = s.hand(gs[0]["open_width"]) if outline == "rule" else s.solid(gs[0]["width"])
+            hand = s.hand(gs[0]["open_width"]) if outline == "rule" else s.solid(gs[0]["open_width" if outline == "open" else "width"])
             self.open.append(base & s.reach_mask(gs) & ~behind_wall(gx, gy, az, s.outline(gs[0]["width"]), 0.685 + SLACK))
             self.block.append(np.array([clearance(gx, gy, az, [(*p, size)], hand, size) < gap for p in self.xy]))
         self.at = [(int(round((p[0] - X[0]) / STEP)), int(round((p[1] - Y[0]) / STEP))) for p in self.xy]

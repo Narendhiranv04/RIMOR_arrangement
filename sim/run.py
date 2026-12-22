@@ -3,8 +3,9 @@
   python -m sim.run empty   --out out/empty.jsonl
   python -m sim.run layouts --out out/layouts.jsonl
   python -m sim.run relocate --out out/relocate.jsonl
-  GRID_MM=1 python -m sim.run wide --only fine21 --out out/fine.jsonl     (and --only wrist21)
+  GRID_MM=1 python -m sim.run wide --only open19 --out out/fine.jsonl     (and --only closed21)
   python -m sim.run geometry --out out/geometry.jsonl     (planar verdicts only)
+  python -m sim.run realhand --out out/realhand.jsonl     (the same for two aisles, real open hand at 5 mm)
   python -m sim.run source --out out/source.jsonl         (cross-check with the unmodified planner)
   python -m sim.run wide --out out/wide.jsonl             (one two-column aisle, and the capacity optima)
 """
@@ -22,14 +23,12 @@ from .footprint import Slice, clearance, min_removals, turning_connected
 from .scenes import inventory, scene, wide_aisle
 
 KINDS = ("nominal", "mixed0", "mixed1", "mixed2")
-# the layout returned by sim.capacity for the real hand at 5 mm
+# layouts returned by sim.capacity: hand and reach only; closed hand with wrist; open hand with wrist (the source's own rule)
 PLANAR22 = [(r, c) for r in range(4) for c in (0, 1, 4, 5)] + [(4, 1), (4, 4), (5, 0), (5, 2), (5, 3), (5, 5)]
-# and for the real hand and wrist at 5 mm
-WRIST21 = [(0, c) for c in range(6)] + [(1, 0), (1, 2), (1, 3), (1, 4), (1, 5), (2, 0), (2, 1), (3, 0), (3, 1),
-                                        (4, 1), (4, 5), (5, 0), (5, 2), (5, 3), (5, 4)]
-# the same on a 1 mm grid, where fewer narrow gaps are left to the grid allowance
-FINE21 = [(0, c) for c in range(6)] + [(1, 0), (1, 1), (1, 2), (1, 3), (1, 5), (2, 4), (2, 5), (3, 4), (3, 5),
-                                       (4, 0), (4, 4), (5, 1), (5, 2), (5, 3), (5, 5)]
+CLOSED21 = [(0, c) for c in range(6)] + [(1, 0), (1, 1), (1, 2), (1, 3), (1, 5), (2, 4), (2, 5), (3, 4), (3, 5),
+                                         (4, 0), (4, 4), (5, 1), (5, 2), (5, 3), (5, 5)]
+OPEN19 = [(0, c) for c in range(6)] + [(1, 0), (1, 1), (1, 2), (1, 5), (2, 4), (2, 5), (3, 4), (3, 5),
+                                       (5, 0), (5, 1), (5, 2), (5, 4), (5, 5)]
 TRACES = None
 
 
@@ -210,11 +209,13 @@ def jobs(mode):
     if mode == "wide":
         return [dict(mode="layout", kind=k, n=len(layout), item=i, layout=layout, carry=carry, key=f"{tag}/{carry}/{k}/i{i:02d}")
                 for tag, layout, carry, kinds in (("wide20", wide_aisle(20), "mesh", KINDS), ("wide20", wide_aisle(20), "rule", KINDS[:1]),
-                                                  ("planar22", PLANAR22, "mesh", KINDS[:1]), ("wrist21", WRIST21, "mesh", KINDS[:1]),
-                                                  ("fine21", FINE21, "mesh", KINDS[:1]))
+                                                  ("planar22", PLANAR22, "mesh", KINDS[:1]), ("closed21", CLOSED21, "mesh", KINDS[:1]),
+                                                  ("open19", OPEN19, "mesh", KINDS[:1]))
                 for k in kinds for i in range(len(layout))]
     if mode == "source":
         return [dict(mode="source", kind=k, n=20, item=i, key=f"{k}/n20/i{i:02d}") for k in KINDS for i in range(20)]
+    if mode == "realhand":
+        return [dict(j, carry="mesh") for j in jobs("geometry") if j["key"].count("/") == 2]
     if mode in ("layouts", "geometry"):
         two = [dict(mode=mode.removesuffix("s"), kind=k, n=n, item=i, key=f"{k}/n{n}/i{i:02d}")
                for k in KINDS for n in (20, 24, 25) for i in range(n)]
@@ -235,7 +236,7 @@ def init(traces):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("mode", choices=["empty", "layouts", "relocate", "geometry", "source", "wide"])
+    ap.add_argument("mode", choices=["empty", "layouts", "relocate", "geometry", "source", "wide", "realhand"])
     ap.add_argument("--out", required=True)
     ap.add_argument("--workers", type=int, default=8)
     ap.add_argument("--only", default="")

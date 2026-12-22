@@ -65,6 +65,13 @@ At most 8 worker processes at low priority. Other jobs on the host take preceden
 ## Changes after the layout verdicts
 
 - **Unmodified-planner check.** The study's planner uses the planar test as a gate, so its failures cannot confirm that test. The source planner, untouched, is asked to move each item of the 20-item layouts to the empty front row.
-- **Other layouts.** One two-column aisle (`wide20`), and the layouts found by the capacity bound (`planar22`, `wrist21`), to test whether the failure belongs to the two-aisle layout or to the arm.
+- **Other layouts.** One two-column aisle (`wide20`), and the layouts found by the capacity bound (`planar22`, `closed21`, `open19`), to test whether the failure belongs to the two-aisle layout or to the arm.
 - **Real hand outline.** These layouts are routed with the outline of the real hand meshes at the source's 5 mm item margin, because the source's simplified carry outline alone would block them. The first version of this run kept the 6 mm gate by mistake and never tried inner items with 5.4 mm of room. It was fixed and rerun; the counts did not change but the reasons did.
 - **Wrist test.** Link 7 is fixed to the hand and link 6 turns with joint 7 alone, so one angle sweep covers every arm configuration at a hand pose. Added after the rerun showed links 5 and 6 hitting the opposite column. Checked against 33 IK solutions.
+
+## Changes after the independent review
+
+- **Finger opening.** The capacity program used the hand with fingers closed on the item. The source checks every pose with the fingers pre-opened. The program now does the same; the closed case is kept for comparison.
+- **Grid.** The capacity program and the 19- and 21-item layouts use a 1 mm grid (`GRID_MM=1`), which cuts the proof allowance from 2.8 to 1.1 mm.
+- **Untried targets.** The planner needs the full margin, while a proof of "blocked" gives the grid allowance away. Eight undecided two-aisle targets fell between the two and were never tried. They were rerun on the 1 mm grid.
+- **Real hand, two aisles.** The lower limits are also computed with the real open hand at 5 mm and the wrist test.
