@@ -390,7 +390,7 @@ class Shelf:
         before = {n: e.obj_pos(n) for n in e.obj_index if n != name}
         robot, obj_geom = set(map(int, e._robot_geoms)), int(e._obj_geoms[i][0])
         touch, bad_aperture, count, step0 = {}, 0, [0], e.step
-        lag = 0.0
+        lag, rel1 = 0.0, None
 
         def step(n=1):
             nonlocal bad_aperture
@@ -422,6 +422,9 @@ class Shelf:
                 elif phase == "close":
                     e.set_gripper(False); e.wait(400)
                     rel0 = self._relative(name)
+                elif phase == "release":
+                    rel1 = self._relative(name)
+                    e.set_gripper_width(val); e.wait(300)
                 else:
                     kind = "joint" if phase in ("to_front", "to_hover", "carry_out") else "cart"
                     lag = max(lag, e.execute(e.segment_traj(dict(kind=kind, q=val))))
@@ -432,7 +435,7 @@ class Shelf:
         moved = {n: round(float(np.linalg.norm(e.obj_pos(n) - p)) * 1000, 1) for n, p in before.items()}
         res = dict(outside=bool(extent_x(o, b.xpos, b.xmat.reshape(3, 3)) <= FRONT - TOL),
                    at_handoff=bool(np.max(np.abs(e.q_now() - self.q_off)) < 0.05),
-                   slip_mm=round(float(np.linalg.norm(self._relative(name) - rel0)) * 1000, 1),
+                   slip_mm=round(float(np.linalg.norm((self._relative(name) if rel1 is None else rel1) - rel0)) * 1000, 1),
                    aperture_violations=int(bad_aperture), max_moved_mm=max(moved.values(), default=0.0),
                    touch=touch, lag=round(lag, 4))
         res["held"] = res["slip_mm"] < 20 and e.pad_gap() > o["size"]

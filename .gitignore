@@ -19,3 +19,4 @@ artifacts/
 *.h5
 *.pt
 *.ckpt
+sim/native/*.so*
