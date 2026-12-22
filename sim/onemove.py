@@ -23,10 +23,11 @@ cells_of = lambda s: [k for k in ALL if s >> k & 1]
 
 
 class Judge:
-    def __init__(self, tables, margin, moves, shift=False, joined=False, real=False):
+    def __init__(self, tables, margin, moves, shift=False, joined=False, real=False, relaxed=False):
         """shift: a moved item needs an empty cell to go to, not the front (the exact need, for lower bounds).
-        real: every moved item must be set down in a reachable cell and stays there (exact at grid resolution)."""
-        self.R, self.moves, self.shift, self.memo = load(tables, margin=margin, joined=joined), moves, shift, {}
+        real: every moved item must be set down in a reachable cell and stays there (exact at grid resolution).
+        relaxed: for limits. A moved item only has to be gripped and lifted, and is then gone. See Reach."""
+        self.R, self.moves, self.shift, self.memo = load(tables, margin=margin, joined=joined, relaxed=relaxed), moves, shift, {}
         self.real = real
         self.budget = float("inf")
 
@@ -52,6 +53,10 @@ class Judge:
 
     def movable(self, o, s):
         """shift: some empty cell can take the item, with the hand getting out again. Otherwise: the item can leave."""
+        if self.R.relaxed:
+            if (key := ("held", o, s)) not in self.memo:
+                self.memo[key] = self.R.held(o, s)
+            return self.memo[key]
         if not self.shift:
             return self.R.direct(o, s)[0]
         return any(self.R.parks(o, c, s & ~BIT[o]) for c in ALL if not s >> c & 1)
@@ -149,8 +154,8 @@ def propose(cuts, items, bound, rng, it):
     return np.array([v.value(y) for y in x]) > 0.5, bound, "ok"
 
 
-def solve(tables, margin, moves, items, workers, seconds, save=None, shift=False, joined=False, real=False, log=print):
-    setup = tables, margin, moves, shift, joined, real
+def solve(tables, margin, moves, items, workers, seconds, save=None, shift=False, joined=False, real=False, relaxed=False, log=print):
+    setup = tables, margin, moves, shift, joined, real, relaxed
     judge = Judge(*setup)
     cuts, t0, rng, bound, it = [], time.time(), np.random.default_rng(0), 36, 0
     news = [], []
@@ -200,10 +205,11 @@ if __name__ == "__main__":
     ap.add_argument("--seconds", type=float, default=3600)
     ap.add_argument("--shift", action="store_true", help="a moved item needs a reachable empty cell, not the front (for lower bounds)")
     ap.add_argument("--real", action="store_true", help="moved items need a real parking cell and stay there")
+    ap.add_argument("--relaxed", action="store_true", help="the weakest rules, for limits: no way in needed, moved items only gripped and lifted")
     ap.add_argument("--joined", action="store_true", help="only front poses joined to the ready pose (a stronger rule, for witnesses)")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
     os.nice(15)
-    r = solve(a.tables, a.margin, a.moves, a.items, min(a.workers, 7), a.seconds, a.out + ".cuts", a.shift, a.joined, a.real)
+    r = solve(a.tables, a.margin, a.moves, a.items, min(a.workers, 7), a.seconds, a.out + ".cuts", a.shift, a.joined, a.real, a.relaxed)
     print(r)
-    json.dump(dict(r, moves=a.moves, shift=a.shift, joined=a.joined, real=a.real, tables=a.tables, margin=a.margin), open(a.out, "w"), indent=1)
+    json.dump(dict(r, moves=a.moves, shift=a.shift, joined=a.joined, real=a.real, relaxed=a.relaxed, tables=a.tables, margin=a.margin), open(a.out, "w"), indent=1)

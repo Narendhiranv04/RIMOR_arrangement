@@ -440,7 +440,7 @@ class Shelf:
                    touch=touch, lag=round(lag, 4))
         res["held"] = res["slip_mm"] < 20 and e.pad_gap() > o["size"]
         res["verified"] = (res["outside"] and res["held"] and res["at_handoff"]
-                           and not bad_aperture and res["max_moved_mm"] <= 4)
+                           and not bad_aperture and res["max_moved_mm"] <= 4 and max(touch.values(), default=0) <= 0.5)
         return res
 
     def _relative(self, name):

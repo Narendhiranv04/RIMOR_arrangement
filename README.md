@@ -2,7 +2,7 @@
 
 Given a fixed inventory and one 6 × 6 shelf, choose a loadable arrangement that minimizes how many other pick-and-place actions are needed for the hardest single request. Each request starts from the same layout. The target must exit through the front opening. All 36 cells are available.
 
-**Current milestone** — a small exact reference problem and one critical review. The corridor abstraction omits manipulator geometry. It has since been checked against the xArm7 in simulation and does not hold: see [docs/xarm_review.md](docs/xarm_review.md). The toy result is in [docs/corridor_review.md](docs/corridor_review.md).
+**Current milestone** — a small exact reference problem and one critical review. The corridor abstraction omits manipulator geometry. It has since been checked against the xArm7 in simulation and does not hold: see [docs/xarm_review.md](docs/xarm_review.md). With the whole arm modelled, 20 identical items need two or three relocations in the worst case: see [docs/arm_review.md](docs/arm_review.md). The toy result is in [docs/corridor_review.md](docs/corridor_review.md).
 
 1. Read [plan.md](plan.md) for the task and scoring rules.
 2. Run `python checks/corridor.py` with Python 3.10 or newer. No packages are needed.

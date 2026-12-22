@@ -281,6 +281,7 @@ class Bench:
                 r = s.execute(name, p)
                 good = bool(r["verified"]) if dst is None else (
                     (e.cell_of(name) or ())[:2] == tuple(dst) and r["max_moved_mm"] <= 4
+                    and not r["aperture_violations"] and max(r["touch"].values(), default=0) <= 0.5
                     and abs(float(e.obj_pos(name)[2]) - e.table_z - s.objs[name]["height"] / 2) < 0.003
                     and bool(np.max(np.abs(e.q_now() - s.q_ref)) < 0.05))
                 off = None if dst is None else round(1000 * float(np.linalg.norm(e.obj_pos(name)[:2] - e.cell_xy(dst))), 1)

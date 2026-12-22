@@ -28,17 +28,20 @@ def bits(cells):
 
 
 class Reach:
-    def __init__(self, folder, hands, margin=0.005, only=None, joined=False):
+    def __init__(self, folder, hands, margin=0.005, only=None, joined=False, relaxed=False):
         """hands: yaw -> distance function of the open hand (Shelf.solid).
         joined: end only at front nodes with a found joint-space move to the ready pose and handoff (sim.front). Without it
-        every front node counts, which can only make more items accessible."""
+        every front node counts, which can only make more items accessible.
+        relaxed: for limits that must hold however the hand gets in. An item leaves if one clear grasp, lifted, has a carry
+        route to the front; no way in for the empty hand, no clear start at the grasp height, and the full opening width."""
         self.L, self.t, self.keep = library(), [], []
         self.L.flood.restype = C.c_int
         self.goal = (GX <= STRIP).ravel().astype(np.uint8)
         item = np.zeros(GX.size, np.uint64)
         for k, (x, y) in enumerate(XY):
             item |= np.where(np.hypot(GX - x, GY - y).ravel() < 2 * R0 + margin, np.uint64(BIT[k]), np.uint64(0))
-        fit = (abs(GY) <= HALF_WIDTH - 0.015 - R0) | (GX + R0 <= FRONT)
+        self.relaxed = relaxed
+        fit = (abs(GY) <= HALF_WIDTH + 1e-9 - R0 - (0 if relaxed else 0.015)) | (GX + R0 <= FRONT)
         self.carry_open = (fit & (GX <= 0.685 - R0 - 0.003)).ravel().astype(np.uint8)
         for k in range(32) if only is None else only:
             z = np.load(Path(folder) / f"t{k:02d}.npz")
@@ -47,8 +50,9 @@ class Reach:
             d["h"] = C.c_void_p(self.L.table(len(AX), len(AY), NPHI, P(d["first"], C.c_int32), P(d["key"], C.c_int32),
                                              P(d["q"], C.c_float), P(d["mask"], C.c_uint64)))
             d["k"], d["az"], d["carry"] = k, float(d["az"]), d["hand"] | item
-            d["starts"] = [(np.arange(d["first"][n], d["first"][n + 1], dtype=np.int32))[d["low"][d["first"][n]:d["first"][n + 1]]]
-                           for n in NODE]
+            d["starts"] = [np.arange(d["first"][n], d["first"][n + 1], dtype=np.int32) for n in NODE]
+            if not relaxed:
+                d["starts"] = [s[d["low"][s]] for s in d["starts"]]
             d["in"] = d["out"] = None                    # front nodes known to join the ready pose (in) or the handoff (out)
             f = Path(folder) / f"front{k:02d}.npz"
             if joined and f.exists():
@@ -83,6 +87,8 @@ class Reach:
         a, fa, _ = self.flood(d, s, others, d["carry"], self.carry_open, goal, want=want)
         if not a.any():
             return False, fa, None
+        if self.relaxed:
+            return True, 0, path and (self.flood(d, s[a][:1], others, d["carry"], self.carry_open, goal, True, want=want)[2],) * 2
         good = np.uint64(~BIT[t] & (1 << 64) - 1)
         b, fb, _ = self.flood(d, s[a], others | BIT[t], d["hand"] & good, d["entry"][t], self.goal, want=d["in"])
         if not b.any():
@@ -106,8 +112,8 @@ class Reach:
         if not len(s) or not len(z):
             return None, 0
         bare = lambda q, n, **kw: self.flood(d, n, others | BIT[q], good(q), d["entry"][q], self.goal, want=d["in"], **kw)
-        if d.get("last", (None,))[0] != (t, others):           # the same for every new cell
-            d["last"] = (t, others), bare(t, s)
+        if d.get("last", (None,))[0] != (t, others, id(self.goal)):       # the same for every new cell
+            d["last"] = (t, others, id(self.goal)), bare(t, s)
         a, fa, _ = d["last"][1]
         if not a.any():
             return None, fa & ~BIT[t]
@@ -144,6 +150,11 @@ class Reach:
             met |= m
         blocks.append(met & others)
         return False
+
+    def held(self, t, others):
+        """Can the item at t at least be gripped and lifted with `others` in place?"""
+        o = np.uint64(others & ~BIT[t])
+        return any(len(d["starts"][t]) and bool(((d["mask"][d["starts"][t]] | d["carry"][NODE[t]]) & o == 0).any()) for d in self.t)
 
     def cells_met(self, d, path, place):
         """Cells that must be empty for a path to stay clear."""

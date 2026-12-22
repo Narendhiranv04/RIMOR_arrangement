@@ -5,7 +5,8 @@
   python -m sim.replay --layout L.json --out out/replay.jsonl --draw --to docs/figures
 
 No planner is used. Each run starts from the stocked shelf and executes the relocations and the delivery without a reset. It passes if
-every relocated item ends upright on the board in its new cell, no other item moves more than 4 mm during any step, and
+every relocated item ends upright on the board in its new cell, no other item moves more than 4 mm during any step, nothing
+presses more than 0.5 mm into the shelf or another item, and
 the target is carried out upright (within 10 degrees until all of it is outside), crosses only inside the opening, and is
 still held at the handoff pose. That pose is the source's: it holds the item level, just in front of the shelf, so the
 joint move to it can swing the item back over the front strip. back_in_mm reports by how much.
@@ -74,7 +75,8 @@ def run(job, frames=None):
         tilt = float(np.degrees(np.arccos(np.clip(e.data.body(name).xmat.reshape(3, 3)[2, 2], -1, 1))))
         flat = abs(float(e.obj_pos(name)[2]) - e.table_z - s.objs[name]["height"] / 2) < 0.003
         rows.append(dict(item=src, to=dst, tilt=round(tilt, 2), off_mm=round(1000 * float(np.linalg.norm(e.obj_pos(name)[:2] - e.cell_xy(dst))), 1),
-                         ok=dst in CELLS and dst not in at and flat and tilt < 2 and r["max_moved_mm"] <= 4, **r))
+                         ok=dst in CELLS and dst not in at and flat and tilt < 2 and r["max_moved_mm"] <= 4
+                         and not r["aperture_violations"] and max(r["touch"].values(), default=0) <= 0.5, **r))
         at[dst] = name
     drift = {c: round(1000 * float(np.linalg.norm(e.obj_pos(n)[:2] - e.cell_xy(c))), 1) for c, n in at.items()}
     return dict(target=target, relocations=len(plans) - 1, ok=len(rows) == len(plans) and all(r["ok"] for r in rows), steps=rows,
@@ -107,7 +109,15 @@ def stock(cells, order, folder, tag, slip, front):
         for _ in range(n):
             hold_away()
             step0(1)
-    e.step = step
+            d = e.data
+            for c in d.contact[:d.ncon] if busy else ():
+                a, b = int(c.geom1), int(c.geom2)
+                ours, other = (a, b) if a in robot or a == busy[0] else (b, a)
+                if (ours in robot or ours == busy[0]) and other not in robot and other != busy[0] and c.dist < 0:
+                    if ours in robot or phase != "lift_carry" or m.geom_bodyid[other] in bodies:    # the item may rest on the board
+                        busy[1] = max(busy[1], -1000 * float(c.dist))
+    e.step, busy, phase, robot = step, [], "", set(map(int, e._robot_geoms))
+    bodies = {m.body(f"i{k:02d}").id for k in range(len(cells))}
     for n in reversed(range(len(order))):
         c, plan = tuple(order[n]), steps_of(folder / f"{tag}unload{n:02d}.npz")[0]
         p, name = {k: v for k, v in plan}, f"i{cells.index(c):02d}"
@@ -140,6 +150,7 @@ def stock(cells, order, folder, tag, slip, front):
         e.wait(200)
         for phase in ("lift_carry",) if front else ("carry_out", "lift_carry"):
             q = p[phase][::-1]
+            busy[:] = busy or [int(e._obj_geoms[e.obj_id(name)][0]), 0.0]
             e.execute(e.segment_traj(dict(kind="joint" if phase == "carry_out" else "cart", q=q)))
         e.set_gripper_width(p["open"])
         e.wait(300)
@@ -148,8 +159,9 @@ def stock(cells, order, folder, tag, slip, front):
         moved = max([1000 * float(np.linalg.norm(e.obj_pos(f"i{cells.index(q):02d}") - x)) for q, x in before.items()], default=0)
         off = 1000 * float(np.linalg.norm(e.obj_pos(name)[:2] - home[c][:2]))
         up = float(e.data.body(name).xmat.reshape(3, 3)[2, 2])
-        ok = tuple((e.cell_of(name) or ())[:2]) == c and abs(e.obj_pos(name)[2] - home[c][2]) < 0.003 and up > 0.999 and moved <= 4
-        rows.append(dict(cell=c, ok=bool(ok), off_mm=round(off, 1), max_moved_mm=round(moved, 1)))
+        ok = tuple((e.cell_of(name) or ())[:2]) == c and abs(e.obj_pos(name)[2] - home[c][2]) < 0.003 and up > 0.999 and moved <= 4 and busy[1] <= 0.5
+        rows.append(dict(cell=c, ok=bool(ok), off_mm=round(off, 1), max_moved_mm=round(moved, 1), contact_mm=round(busy[1], 2)))
+        busy.clear()
         if not ok:
             break
     for r in rows:

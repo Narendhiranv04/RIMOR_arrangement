@@ -75,3 +75,11 @@ At most 8 worker processes at low priority. Other jobs on the host take preceden
 - **Grid.** The capacity program and the 19- and 21-item layouts use a 1 mm grid (`GRID_MM=1`), which cuts the proof allowance from 2.8 to 1.1 mm.
 - **Untried targets.** The planner needs the full margin, while a proof of "blocked" gives the grid allowance away. Eight undecided two-aisle targets fell between the two and were never tried. They were rerun on the 1 mm grid.
 - **Real hand, two aisles.** The lower limits are also computed with the real open hand at 5 mm and the wrist test.
+
+## Changes for the whole-arm phase
+
+- **Question.** The smallest worst-case count for 20 identical cylinders. Go/no-go test: do the arm tables settle most of the 10 undecided items of the 19-item layout? They settled all 10.
+- **Limits** use generous rules, so that no working plan is excluded: no way in or out for the empty hand, and moved items only gripped and lifted. Added after the review found the first search stricter than earlier executions.
+- **Witness.** Relocations are real: the item is set down in an empty cell and the hand gets out. Items stay where the previous step left them. A delivered item is carried upright until all of it is outside, then moved to the handoff pose.
+- **Contact.** A run fails if the arm or a carried item presses more than 0.5 mm into the shelf or another item. Added after the review. All runs verified in the earlier phase also meet it.
+- **Loading** is checked by executing the unloading paths in reverse, one item at a time, with the item starting in the hand.
