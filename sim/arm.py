@@ -149,13 +149,15 @@ ARM = None
 
 def build(job):
     global ARM
-    k, out, margin, hardware = job
+    k, out, margin, hardware, flat = job
     f = Path(out) / f"t{k:02d}.npz"
     if f.exists():
         return k, -1
     ARM = ARM or Arm(hardware=hardware)
     g = ARM.grasps[k]
     lift = ARM.s.TS.CARRY_LIFT
+    if flat:                                                                   # the hand at the grasp height itself
+        lift = 0
     z, zi = g["position"][2] + lift, ARM.e.obj_pos("i00")[2] + lift
     first, K, Q, M, H = [0], [], [], [], []
     for x in AX:
@@ -180,10 +182,11 @@ if __name__ == "__main__":
     ap.add_argument("--workers", type=int, default=8)
     ap.add_argument("--margin", type=float)
     ap.add_argument("--hardware", action="store_true", help="the arm's own joint limits instead of the planner's")
+    ap.add_argument("--flat", action="store_true", help="hand at grasp height, for the empty hand's way in and out; use DIR/flat")
     a = ap.parse_args()
     Path(a.out).mkdir(parents=True, exist_ok=True)
     library()
     os.nice(15)
     with get_context("spawn").Pool(min(a.workers, 8)) as pool:
-        for k, n in pool.imap_unordered(build, [(k, a.out, a.margin, a.hardware) for k in range(32)]):
+        for k, n in pool.imap_unordered(build, [(k, a.out, a.margin, a.hardware, a.flat) for k in range(32)]):
             print(k, n, flush=True)

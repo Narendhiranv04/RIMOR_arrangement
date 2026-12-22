@@ -198,13 +198,13 @@ class Bench:
             g = grasps[d["az"], str(d["level"])]
             R, pg, lift = g["R"], np.array(g["position"]), s.TS.CARRY_LIFT
             e._check_width = g["open_width"]
-            carry, entry = (r[0], r[1][::-1]) if goal is None else (r[1], r[0])
+            carry, (din, entry) = r if goal is None else (r[1], r[0])
             held = e.obj_id(name), R.T @ (e.obj_pos(name) - pg), R.T.copy()
             try:
-                q0 = np.array(d["q"][entry[0]], float)
-                reach = self.straight(s, d, entry, R, pg[2], q0, name, g["approach"])       # at grasp height, else above and down
+                q0 = np.array(din["q"][entry[0]], float)
+                reach = self.straight(s, din, entry, R, pg[2], q0, name, g["approach"])       # at grasp height, else above and down
                 if reach is None:
-                    reach = self.straight(s, d, entry, R, pg[2] + lift, q0, name, g["approach"])
+                    reach = self.straight(s, din, entry, R, pg[2] + lift, q0, name, g["approach"])
                     down = reach and self.vertical(s, reach[-1], pg[:2], R, pg[2] + lift, pg[2])
                     if not down:
                         why.append("approach" if reach is None else "down")
@@ -249,10 +249,11 @@ class Bench:
                 mujoco.mj_forward(e.model, e.data)
                 try:
                     # the way out is a checked way in, reversed, on the arm branch the hand is on
-                    qs = np.array(d["q"][r[2][0]], float)
-                    back = self.straight(s, d, r[2], R, pg[2], qs, name, g["approach"])
+                    dout, away = r[2]
+                    qs = np.array(dout["q"][away[0]], float)
+                    back = self.straight(s, dout, away, R, pg[2], qs, name, g["approach"])
                     if back is None:
-                        back = self.straight(s, d, r[2], R, pg[2] + lift, qs, name, g["approach"])
+                        back = self.straight(s, dout, away, R, pg[2] + lift, qs, name, g["approach"])
                         drop = back and self.vertical(s, back[-1], xy, R, pg[2] + lift, pg[2])
                         back = drop and back + drop
                     back = back[::-1] if back and np.abs(back[-1] - low[-1]).max() < 0.02 else None

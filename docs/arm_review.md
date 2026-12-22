@@ -14,17 +14,18 @@ All statements use the RIMOR planner's rules: level side grasps at 16 yaws and 2
 |---|---|---|
 | Most items with no relocation | 15 | Exact search on the grid. Same on a finer grid and with the arm's full joint range |
 | 20 items, worst case 1 relocation | Impossible at 5 mm clearance | Exact search on the grid. Same on a finer grid and with the full joint range |
-| 20 items, worst case 2 relocations | Open | Local search leaves one item unserved. The exact search did not finish |
+| 20 items, worst case 2 relocations | Open | No layout found: the best leaves one item needing 3. The exact search did not finish |
 | 20 items, worst case 3 relocations | **Achieved**, mean 1.1 | Executed in simulation |
 
 - **The limits use generous rules.** The empty hand needs no way in or out. A moved item only has to be gripped and lifted, and is then treated as gone. An item may use the full width of the opening.
+- **Two moves was searched, not settled.** The exact search stopped undecided after 811 rounds. Its approach rule was also stricter than the arm, so even a finished run would not have been a proof. Seven more local searches of 25 minutes, with approaches at grasp height added, each stalled with one or two items left.
 - **The 5 mm rule matters.** With 0 mm clearance and these generous rules, a one-move layout appears. It has not been checked for a real approach.
 
 ## The model
 
 - **Arm sweep.** At each hand position the arm has one spare degree of freedom. The tables hold every arm configuration on a 7.5 mm × 5° grid, for all 32 grasps, checked against shelf, floor and the arm itself. Each entry lists the cells it blocks.
 - **It settles the open cases.** Of the 10 items left undecided in the 19-item layout, 2 can leave and 8 cannot. The finer grid and smaller clearances give the same split.
-- **It agrees with the simulator per item.** Every item extracted earlier is reachable in the tables, and every item proved blocked is not. For planning, the tables are stricter than the arm: the empty hand must approach 25 mm above the grasp height at a fixed yaw. That rejects some single grasps that did work, so the limits above do not use this rule.
+- **It agrees with the simulator per item.** Every item extracted earlier is reachable in the tables, and every item proved blocked is not. For planning, the first tables were stricter than the arm: the empty hand had to approach 25 mm above the grasp height at a fixed yaw. That rejects some single grasps that did work, so the limits above do not use this rule.
 - **Layout search.** A constraint solver proposes layouts. Every failing item returns a smallest set of items that already causes the failure, and no later layout may contain that set.
 
 ## What was executed
@@ -68,7 +69,11 @@ One fresh reviewer tried to break the draft. Its own reachability code agreed wi
 
 ## Recommended next decision
 
-Settle two against three moves at 20 items. The tables still forbid the empty hand to approach at grasp height, which the arm can do. Add that approach and repeat the two-move search from the best layout, where one item is left.
+**Move to a mixed inventory, and carry the gap between two and three openly.**
+
+- More local search is unlikely to settle two moves: the runs stall within minutes at one unserved item. A proof needs a stronger exact method.
+- Every limit here is for identical cylinders, while the goal is a fixed inventory of real items. Whether the layout carries over matters more than one move.
+- **Cheapest decisive test:** place one of the three mixed sets in the three-move layout and execute all 20 requests. If the worst case stays at 3, assign items to cells next. If it rises, item size has to enter the layout search.
 
 ## Reproduce
 
@@ -79,7 +84,9 @@ python checks/test_arm.py
 python -m sim.arm --out tab5 --margin 0.005 && python -m sim.front --tables tab5
 python -m sim.onemove --tables tab5 --moves 0 --relaxed --out out/zero.json
 python -m sim.onemove --tables tab5 --moves 1 --items 20 --relaxed --out out/one.json
-python -m sim.onemove --tables tab5 --moves 2 --items 20 --real --out out/two.json
+python -m sim.onemove --tables tab5 --moves 2 --items 20 --real --out out/two.json    # did not finish
+python -m sim.arm --out tab5/flat --margin 0.005 --flat    # adds approaches at grasp height
+python -m sim.swap --tables tab5 --margin 0.005 --moves 2 --climb 2 --seed 21 --out out/two.json    # finds nothing
 python -m sim.arm --out tab8 --margin 0.008
 python -m sim.swap --tables tab8 --moves 3 --seed 1 --out out/three.json    # finds another three-move layout
 python -m sim.witness --layout results/three_moves_20.json --tables tab8 --margin 0.008 --moves 3 --unload --tag up/ --out out/witness.jsonl

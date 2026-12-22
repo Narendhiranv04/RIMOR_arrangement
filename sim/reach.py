@@ -44,11 +44,7 @@ class Reach:
         fit = (abs(GY) <= HALF_WIDTH + 1e-9 - R0 - (0 if relaxed else 0.015)) | (GX + R0 <= FRONT)
         self.carry_open = (fit & (GX <= 0.685 - R0 - 0.003)).ravel().astype(np.uint8)
         for k in range(32) if only is None else only:
-            z = np.load(Path(folder) / f"t{k:02d}.npz")
-            d = {n: z[n] for n in z.files}
-            assert abs(d["step"] - STEP) < 1e-9 and d["nphi"] == NPHI
-            d["h"] = C.c_void_p(self.L.table(len(AX), len(AY), NPHI, P(d["first"], C.c_int32), P(d["key"], C.c_int32),
-                                             P(d["q"], C.c_float), P(d["mask"], C.c_uint64)))
+            d = self.table(Path(folder) / f"t{k:02d}.npz")
             d["k"], d["az"], d["carry"] = k, float(d["az"]), d["hand"] | item
             d["starts"] = [np.arange(d["first"][n], d["first"][n + 1], dtype=np.int32) for n in NODE]
             if not relaxed:
@@ -59,9 +55,54 @@ class Reach:
                 w = np.load(f)
                 d["in"], d["out"] = w["into"].astype(np.uint8), w["outof"].astype(np.uint8)
             d["entry"] = [((clearance(GX, GY, d["az"], [(x, y, R0)], hands[d["az"]]) >= 0.001).ravel().astype(np.uint8)) for x, y in XY]
+            flat = Path(folder) / "flat" / f"t{k:02d}.npz"                       # the empty hand may also move at grasp height
+            d["flat"] = None
+            if flat.exists() and not relaxed:
+                f = d["flat"] = self.table(flat)
+                assert all(np.all(np.diff(f["key"][f["first"][n]:f["first"][n + 1]]) > 0) for n in NODE)
+                f["entry"], f["in"] = d["entry"], None
+                f["same"] = []                                                 # the same arm configuration one lift lower, or -1
+                for n, s in zip(NODE, d["starts"]):
+                    a, b = f["first"][n:n + 2]
+                    i = np.searchsorted(f["key"][a:b], d["key"][s])
+                    hit = (i < b - a) & (f["key"][a:b][np.minimum(i, b - a - 1)] == d["key"][s]) if b > a else np.zeros(len(s), bool)
+                    f["same"].append(dict(zip(s[hit].tolist(), (a + i[hit]).tolist())))
             self.t.append(d)
         self.moves = {}
         self.routes, self.blocks = [[] for _ in range(72)], [[] for _ in range(72)]
+
+    def table(self, file):
+        z = np.load(file)
+        d = {n: z[n] for n in z.files}
+        assert abs(d["step"] - STEP) < 1e-9 and d["nphi"] == NPHI
+        d["h"] = C.c_void_p(self.L.table(len(AX), len(AY), NPHI, P(d["first"], C.c_int32), P(d["key"], C.c_int32),
+                                         P(d["q"], C.c_float), P(d["mask"], C.c_uint64)))
+        return d
+
+    def bare(self, d, q, n, others):
+        """Which of the grasps n at cell q the empty hand can reach from the front, raised or at grasp height, with the item
+        in place, and the items met."""
+        hand = lambda f: f["hand"] & np.uint64(~BIT[q] & (1 << 64) - 1)
+        ok, met, _ = self.flood(d, n, others | BIT[q], hand(d), d["entry"][q], self.goal, want=d["in"])
+        f = d["flat"]
+        if f is not None and not ok.all():
+            to = np.array([f["same"][q].get(int(x), -1) for x in n], np.int32)
+            if (to >= 0).any():
+                low, m, _ = self.flood(f, to[to >= 0], others | BIT[q], hand(f), d["entry"][q], self.goal)
+                ok[np.flatnonzero(to >= 0)[low]] = True
+                met |= m
+        return ok, met & ~BIT[q]
+
+    def bare_path(self, d, q, node, others):
+        """(table, path from the front inwards) for one grasp that bare() accepted."""
+        good = np.uint64(~BIT[q] & (1 << 64) - 1)
+        for f in (d["flat"], d):                                               # at grasp height first: no descent next to items
+            x = node if f is d else f and f["same"][q].get(int(node))
+            if x is not None:
+                ok, _, p = self.flood(f, np.array([x], np.int32), others | BIT[q], f["hand"] & good, d["entry"][q], self.goal, True, want=f["in"])
+                if ok.any():
+                    return f, p[::-1]
+        raise AssertionError("no path for an accepted grasp")
 
     def flood(self, d, starts, occupied, place, opened, goal, path=False, tau=TAU, want=None):
         comp, front, n = np.zeros(len(starts), np.uint8), C.c_uint64(), C.c_int()
@@ -88,11 +129,11 @@ class Reach:
         if not a.any():
             return False, fa, None
         if self.relaxed:
-            return True, 0, path and (self.flood(d, s[a][:1], others, d["carry"], self.carry_open, goal, True, want=want)[2],) * 2
-        good = np.uint64(~BIT[t] & (1 << 64) - 1)
-        b, fb, _ = self.flood(d, s[a], others | BIT[t], d["hand"] & good, d["entry"][t], self.goal, want=d["in"])
+            p = path and self.flood(d, s[a][:1], others, d["carry"], self.carry_open, goal, True, want=want)[2]
+            return True, 0, path and (p, (d, p))
+        b, fb = self.bare(d, t, s[a], others)
         if not b.any():
-            return False, fa | fb & ~BIT[t], None
+            return False, fa | fb, None
         if not path:
             return True, 0, None
         n = s[a][b]
@@ -101,36 +142,35 @@ class Reach:
             return False, 0, None
         n = n[pick:pick + 1]
         return True, 0, (self.flood(d, n, others, d["carry"], self.carry_open, goal, True, want=want)[2],
-                         self.flood(d, n, others | BIT[t], d["hand"] & good, d["entry"][t], self.goal, True, want=d["in"])[2])
+                         self.bare_path(d, t, n[0], others))
 
     def park(self, t, c, others, d):
         """Routes for moving the item at cell t to the empty cell c in table d: (approach, carry, retreat), or None.
 
         others: the remaining items. The approach and retreat are listed from the front inwards. Also returns the cells
         that must be empty for these routes, or the items that rule the move out."""
-        s, z, good = d["starts"][t], d["starts"][c], lambda k: d["hand"] & np.uint64(~BIT[k] & (1 << 64) - 1)
+        s, z = d["starts"][t], d["starts"][c]
         if not len(s) or not len(z):
             return None, 0
-        bare = lambda q, n, **kw: self.flood(d, n, others | BIT[q], good(q), d["entry"][q], self.goal, want=d["in"], **kw)
         if d.get("last", (None,))[0] != (t, others, id(self.goal)):       # the same for every new cell
-            d["last"] = (t, others, id(self.goal)), bare(t, s)
-        a, fa, _ = d["last"][1]
+            d["last"] = (t, others, id(self.goal)), self.bare(d, t, s, others)
+        a, fa = d["last"][1]
         if not a.any():
-            return None, fa & ~BIT[t]
-        b, fb, _ = bare(c, z)
+            return None, fa
+        b, fb = self.bare(d, c, z, others)
         if not b.any():
-            return None, fb & ~BIT[c]
+            return None, fb
         want, place = np.zeros(d["first"][-1], np.uint8), np.zeros(GX.size, np.uint8)
         want[z[b]] = 1
         place[NODE[c]] = 1
         won, fc, _ = self.flood(d, s[a], others, d["carry"], self.carry_open, place, want=want)
         if not won.any():
-            return None, fa & ~BIT[t] | fb & ~BIT[c] | fc
+            return None, fa | fb | fc
         p = self.flood(d, s[a][won][:1], others, d["carry"], self.carry_open, place, True, want=want)[2]
-        ends = [bare(q, np.array([k], np.int32), path=True)[2][::-1] for q, k in ((t, p[0]), (c, p[-1]))]
+        ends = [self.bare_path(d, q, k, others) for q, k in ((t, p[0]), (c, p[-1]))]
         need = self.cells_met(d, p, d["carry"]) & ~BIT[t]
-        for q, r in ((t, ends[0]), (c, ends[1])):
-            need |= self.cells_met(d, r, good(q)) & ~BIT[q]
+        for q, (f, r) in ((t, ends[0]), (c, ends[1])):
+            need |= self.cells_met(f, r, f["hand"]) & ~BIT[q]
         return (ends[0], p, ends[1]), need | BIT[c]
 
     def parks(self, t, c, others):
@@ -180,8 +220,8 @@ class Reach:
         for d in self.t:
             ok, m, paths = self.leaves(t, others, d, path=True, shift=shift)
             if ok:
-                good = np.uint64(~BIT[t] & (1 << 64) - 1)
-                u = (self.cells_met(d, paths[0], d["carry"]) & ~BIT[t]) | (self.cells_met(d, paths[1], d["hand"] & good) & ~BIT[t])
+                f, way = paths[1]
+                u = (self.cells_met(d, paths[0], d["carry"]) | self.cells_met(f, way, f["hand"])) & ~BIT[t]
                 routes.append(u)
                 return True, u
             met |= m
