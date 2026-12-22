@@ -3,6 +3,7 @@
   python -m sim.run empty   --out out/empty.jsonl
   python -m sim.run layouts --out out/layouts.jsonl
   python -m sim.run relocate --out out/relocate.jsonl
+  python -m sim.run geometry --out out/geometry.jsonl     (planar verdicts only)
 """
 import argparse
 import json
@@ -35,8 +36,8 @@ def save_trace(key, rec):
 def geometry(s, name):
     """Planar verdicts for one target at every yaw. 'proof' tests lower the gap by the grid error."""
     from .extract import FRONT, HALF_WIDTH, TOL
-    from .footprint import STEP
-    r, half = s.TS.footprint_radius(s.objs[name]), STEP * 2 ** 0.5 / 2 + 0.001
+    from .footprint import SLACK
+    r = s.TS.footprint_radius(s.objs[name])
     p, others = s.e.obj_pos(name)[:2], s.others(name)
     res = dict(rule=[], rule_proof=[], reach_proof=[], solid_proof=[], narrow=[], over=[])
     seen, hands, allow, grasps = set(), {}, {}, s.grasps(name)
@@ -54,12 +55,12 @@ def geometry(s, name):
         hand, solid = s.hand(g["open_width"]), s.solid(g["width"])
         hands[az] = hand
         allow[az] = s.reach_mask([h for h in grasps if h["azimuth_deg"] == az])
-        mk = lambda h, gap, hw=HALF_WIDTH, ok=None: Slice(az, others, h, r, gap, FRONT, hw, tol=TOL,
+        mk = lambda h, gap, hw=HALF_WIDTH, ok=None, slack=SLACK: Slice(az, others, h, r, gap, FRONT, hw, tol=TOL, slack=slack,
                                                        outline=s.outline(g["width"]), allow=ok).connected(p)
         gap = s.TS.CARRY_GAP
-        for k, ok in (("rule", mk(hand, gap)), ("rule_proof", mk(hand, gap - half)),
-                      ("reach_proof", mk(hand, gap - half, ok=allow[az])),
-                      ("solid_proof", mk(solid, -half)), ("narrow", mk(hand, gap, 0.225))):
+        for k, ok in (("rule", mk(hand, gap, slack=0)), ("rule_proof", mk(hand, gap)),
+                      ("reach_proof", mk(hand, gap, ok=allow[az])),
+                      ("solid_proof", mk(solid, 0.0)), ("narrow", mk(hand, gap, 0.225))):
             if ok:
                 res[k].append(az)
     # item alone (no hand): what the corridor idea implicitly tests, in metric form
@@ -67,13 +68,13 @@ def geometry(s, name):
     res["item_only"] = Slice(0, others, far, r, s.TS.CARRY_GAP, FRONT, HALF_WIDTH, tol=TOL).connected(p)
     if not res["solid_proof"]:
         w = 2 * s.objs[name]["size"]
-        n, gone, az = min_removals(p, sorted(seen), others, {a: s.solid(w) for a in seen}, r, -half,
-                                   outline=s.outline(w))
+        n, gone, az = min_removals(p, sorted(seen), others, {a: s.solid(w) for a in seen}, r, 0.0,
+                                   outline=s.outline(w), slack=SLACK)
         res["solid_removals"] = n
         res["turning_proof"] = turning_connected(p, sorted(seen), others, s.true_hand(w, reach=0.155), r, 0.155,
                                                  half_width=HALF_WIDTH, outline=s.true_outline(w, reach=0.155))
     if not res["reach_proof"]:
-        n, gone, az = min_removals(p, sorted(seen), others, hands, r, s.TS.CARRY_GAP - half,
+        n, gone, az = min_removals(p, sorted(seen), others, hands, r, s.TS.CARRY_GAP, slack=SLACK,
                                     outline=s.outline(2 * s.objs[name]["size"]), allow=allow)
         names = [o["name"] for o in s.e.objects if o["name"] != name]
         res["removals"] = dict(count=n, items=[names[k] for k in gone or []], az=az)
@@ -110,7 +111,11 @@ def job(j):
     from .extract import Shelf
     key, t0 = j["key"], time.process_time()
     try:
-        if j["mode"] == "empty":
+        if j["mode"] == "geometry":
+            objs, cells = scene(j["kind"], j["n"])
+            s, name = Shelf(objs, cells), objs[j["item"]]["id"]
+            out = dict(cls="GEOMETRY", geometry=geometry(s, name), cell=list(cells[name]))
+        elif j["mode"] == "empty":
             o = inventory("nominal", 1)
             s = Shelf(o, {o[0]["id"]: tuple(j["cell"])})
             out = extract_target(s, o[0]["id"], key, all_grasps=True)
@@ -164,8 +169,8 @@ def relocate(j, key):
 def jobs(mode):
     if mode == "empty":
         return [dict(mode="empty", cell=[r, c], key=f"empty/r{r}c{c}") for r in range(6) for c in range(6)]
-    if mode == "layouts":
-        return [dict(mode="layout", kind=k, n=n, item=i, key=f"{k}/n{n}/i{i:02d}")
+    if mode in ("layouts", "geometry"):
+        return [dict(mode=mode.removesuffix("s"), kind=k, n=n, item=i, key=f"{k}/n{n}/i{i:02d}")
                 for k in KINDS for n in (20, 24, 25) for i in range(n)]
     out = []
     for k in KINDS:
@@ -183,7 +188,7 @@ def init(traces):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("mode", choices=["empty", "layouts", "relocate"])
+    ap.add_argument("mode", choices=["empty", "layouts", "relocate", "geometry"])
     ap.add_argument("--out", required=True)
     ap.add_argument("--workers", type=int, default=8)
     ap.add_argument("--only", default="")

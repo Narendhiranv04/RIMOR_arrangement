@@ -52,5 +52,11 @@ At most 8 worker processes at low priority. Other jobs on the host take preceden
 
 - **Handoff pose.** At `q_ref` the held item points into the shelf and its end stays behind the front plane. The handoff is now a hand-down pose at x = 0.065 m, y = 0, z = 0.75 m, turned 90 degrees so the item lies along the front. Found on an empty-shelf smoke test.
 - **Creep.** A held item creeps along the fingers at about 1 mm/s in MuJoCo, up to about 15 mm per extraction. Physics is unchanged. The planned aperture clearance is 15 mm instead of 3 mm, and creep is recorded. "Held" allows up to 20 mm.
-- **Back wall and reach.** The outline test now includes the shelf's back wall; without it, grasps from behind the shelf passed. A reach test separates "too far for the arm" from "IK did not converge". A second IK tier (90 starts, half of them mirrored) is tried before NO_PLAN is recorded, because the default starts are not symmetric. Found on a 20-target smoke test.
+- **Back wall and reach.** The outline test now includes the shelf's back wall; without it, grasps from behind the shelf passed. A reach test separates "too far for the arm" from "IK did not converge". A second IK tier (90 starts, half of them mirrored) is tried before NO_PLAN is recorded, because the default starts are not symmetric. Found on a 20-target smoke test. (Checked later: the arm's joints mirror but its link bodies do not, so left and right outer columns can really differ.)
 - **Lower bound.** For blocked items, the fewest items that must be deleted before any yaw has a route within the arm's length is also reported. Moving an item cannot help more than deleting it, so this bounds that target's relocations from below under the stated rules.
+
+## Changes after the layout runs
+
+- **Grid allowance.** A brute-force test showed the start cell was treated differently in two routines. The review that followed found the wall and aperture limits had no allowance for grid error, so "proved" was too strong. Every limit is now relaxed by 2.8 mm in the proof tests, and all planar verdicts are recomputed. Simulated plans are unaffected.
+- **Hand-only entry.** Added for the item at (5, 1), to decide whether the proposed relocation can start at all.
+- **Capacity bound.** Added `sim/capacity.py`, because one failing layout does not show that every 20-item layout fails. It bounds how many items can leave directly over all layouts, using only the planar test.

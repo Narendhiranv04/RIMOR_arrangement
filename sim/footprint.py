@@ -12,6 +12,9 @@ STEP = 0.0025
 X = np.arange(0.03, 0.665, STEP)
 Y = np.arange(-0.365, 0.3651, STEP)
 FAR = 10.0
+# Any real motion passes within half a grid diagonal of the nodes, and the hand table is good to 1 mm.
+# A test that lowers every limit by SLACK can therefore call a route possible by mistake, never impossible.
+SLACK = STEP * 2 ** 0.5 / 2 + 0.001
 
 
 def rect_distance(rects):
@@ -83,8 +86,9 @@ class Slice:
     """One yaw. Free cells, and routes from a start to the outside."""
 
     def __init__(self, azimuth_deg, others, hand, r_item, gap, front=0.155, half_width=0.365, back=0.685,
-                 with_item=True, tol=0.005, outline=None, wall=0.0, allow=None):
+                 with_item=True, tol=0.005, outline=None, wall=0.0, allow=None, slack=0.0):
         self.az, self.gap, self.r = azimuth_deg, gap, r_item
+        gap, half_width, back = gap - slack, half_width + slack, back + slack
         gx, gy = np.meshgrid(X, Y, indexing="ij")
         self.clear = clearance(gx, gy, azimuth_deg, others, hand, r_item if with_item else None)
         inside = gx > front - r_item
@@ -100,14 +104,12 @@ class Slice:
         return int(round((p[0] - X[0]) / STEP)), int(round((p[1] - Y[0]) / STEP))
 
     def connected(self, p):
-        """Can the start reach the outside? 8-connected."""
+        """Can the grid node nearest the start reach the outside? 8-connected."""
         i, j = self.index(p)
-        near = self.free[max(i - 1, 0):i + 2, max(j - 1, 0):j + 2]
-        if not near.any():
+        if not self.free[i, j]:
             return False
         lab, _ = ndimage.label(self.free, np.ones((3, 3)))
-        starts = set(np.unique(lab[max(i - 1, 0):i + 2, max(j - 1, 0):j + 2])) - {0}
-        return bool(starts & set(np.unique(lab[X <= self.out])))
+        return bool((lab[X <= self.out] == lab[i, j]).any())
 
     def routes(self, p, k=3, width=0.09):
         """Up to k routes to different parts of the front, shortest first, preferring clearance."""
@@ -165,19 +167,20 @@ class Slice:
 
 
 def min_removals(p, azimuths, others, hands, r_item, gap, limit=5, front=0.155, half_width=0.365, tol=0.005,
-                 outline=None, wall=0.0, allow=None):
+                 outline=None, wall=0.0, allow=None, slack=0.0):
     """Fewest other items to delete before some yaw has a route. Exact for the grid test, up to limit.
 
     Moving an item cannot help more than deleting it, so this bounds relocations from below.
     Returns (count, removed indices, azimuth), or (limit + 1, None, None).
     """
     gx, gy = np.meshgrid(X, Y, indexing="ij")
-    ok = ~((gx > front - r_item) & (abs(gy) > half_width - r_item)) & (gx <= 0.685 - r_item)
+    gap, half_width, back = gap - slack, half_width + slack, 0.685 + slack
+    ok = ~((gx > front - r_item) & (abs(gy) > half_width - r_item)) & (gx <= back - r_item)
     i, j = int(round((p[0] - X[0]) / STEP)), int(round((p[1] - Y[0]) / STEP))
     outside, eight, best = X <= front - r_item - tol, np.ones((3, 3)), (limit + 1, None, None)
     for az in azimuths:
         block = np.array([clearance(gx, gy, az, [o], hands[az], r_item) < gap for o in others])
-        ok_az = ok if outline is None else ok & ~behind_wall(gx, gy, az, outline, margin=wall)
+        ok_az = ok if outline is None else ok & ~behind_wall(gx, gy, az, outline, back, wall)
         if allow is not None:
             ok_az = ok_az & allow[az]
         if not ok_az[i, j]:
@@ -211,9 +214,9 @@ def turning_connected(p, azimuths, others, hand, r_item, slack_length=0.15, dste
     Any real motion passes within half a grid diagonal and half a yaw step of the lattice, so the
     gap is lowered by that much. slack_length bounds how far behind the pads the outline is kept.
     """
-    slack = STEP * np.sqrt(2) / 2 + np.radians(dstep / 2) * slack_length
+    slack = SLACK + np.radians(dstep / 2) * slack_length
     yaws = np.arange(0, 360, dstep)
-    vol = np.stack([Slice(a, others, hand, r_item, gap - slack, **kw).free for a in yaws])
+    vol = np.stack([Slice(a, others, hand, r_item, gap, slack=slack, **kw).free for a in yaws])
     lab, _ = ndimage.label(vol, np.ones((3, 3, 3)))
     parent = {}
 
