@@ -1,0 +1,435 @@
+"""Plan and execute extraction of one item through the front, with the RIMOR planner's own checks.
+
+Every attempt returns the stage it reached and what stopped it:
+  outline   the hand and item outline has no route at this yaw (planar, deterministic)
+  reach_limit  the wrist would be further from the shoulder than the arm is long (proved)
+  ik        no IK start converged at the grasp
+  structure IK converged but every solution touches the shelf
+  carry / reach   straight-line IK failed on the way out / on the way in (ik, structure, object, jump)
+  move      the joint-space search between the front and q_ref or the handoff found nothing
+"""
+import math
+
+import mujoco
+import numpy as np
+
+from .footprint import X, Y, Hand, Slice, hull_distance, rect_distance
+from .source import Q_REF, teacher
+
+FRONT, HALF_WIDTH, TOL = 0.155, 0.365, 0.005
+STRIP = FRONT + 0.055                    # item centre in front of row 0: a joint-space move may start here
+ROUTES, RRT_ITERS = 3, 2000
+TIERS = ((17, 4), (90, 12))               # (IK starts, solutions kept); tier 2 adds mirrored starts
+STATIC = ("base", "floor_board", "back_wall", "ceiling", "front_step", "pedestal")
+
+
+class Shelf:
+    def __init__(self, objs, cells):
+        self.A, self.TS = teacher()
+        self.A.RRT_ITERS = RRT_ITERS
+        self.objs = {o["id"]: o for o in objs}
+        self.e = e = self.A.build(objs, cells)
+        assert np.allclose(e.q_ready, Q_REF, atol=1e-4), "start configuration differs from q_ref"
+        g = e.model.geom("floor_board")
+        assert abs(g.pos[0] - g.size[0] - FRONT) < 1e-6, "front plane differs"
+        self.q_ref = np.array(e.q_ready)
+        # handoff: hand down, 4 cm further out than q_ref and turned so the held item lies along the front
+        self.q_off = e.ik_pose(np.array([FRONT - 0.09, 0.0, 0.75]), self.TS.grasp_frame(270, 0), self.q_ref)
+        assert self.q_off is not None and not e._static_hits(self.q_off), "handoff pose touches the shelf"
+        self.carried = None
+        self._base_hits = e._object_hits
+        e._object_hits = self._hits
+        m = e.model
+        self.static = [m.geom(n).id for n in STATIC]
+        hand = set(e._subtree(m, m.body(self.TS.HAND_ROOT).id))
+        self.links = [g for g in e._robot_geoms if m.geom_bodyid[g] not in hand]
+        self._reach_limit()
+        self.rule = {}                   # carry-rule outlines by finger opening
+        self.ikc = {}
+
+    def _reach_limit(self):
+        """Longest shoulder-to-wrist distance, and where the wrist can sit relative to the hand.
+
+        The joint-2 and joint-6 anchors are joined by links whose distance depends on joint 4 alone.
+        """
+        m, d = self.e.model, mujoco.MjData(self.e.model)
+        j2, j4, j6 = (m.joint(self.e.model.joint(n).id).id for n in ("joint2", "joint4", "joint6"))
+        rng, qadr = np.random.default_rng(0), self.e.qadr
+
+        def at(q):
+            d.qpos[qadr] = q
+            mujoco.mj_kinematics(m, d)
+            return d.xanchor[j2].copy(), d.xanchor[j6].copy()
+        spread, longest = 0.0, 0.0
+        for q4 in np.linspace(*m.jnt_range[j4], 400):
+            ds = []
+            for _ in range(3):
+                q = rng.uniform(-3, 3, 7)
+                q[3] = q4
+                a, b = at(q)
+                ds.append(np.linalg.norm(a - b))
+            spread, longest = max(spread, np.ptp(ds)), max(longest, max(ds))
+        assert spread < 1e-6, "arm geometry differs from the assumption behind the reach proof"
+        self.shoulder, wrist = at(self.q_ref)
+        R = d.site_xmat[self.e.site_id].reshape(3, 3)
+        t = R.T @ (wrist - d.site_xpos[self.e.site_id])
+        phi = np.linspace(0, 2 * np.pi, 721)
+        self.wrist = np.stack([np.hypot(t[0], t[1]) * np.cos(phi), np.hypot(t[0], t[1]) * np.sin(phi),
+                               np.full(721, t[2])], 1)
+        self.longest = longest
+
+    def beyond_reach(self, p, R, tol=0.005):
+        """True only if no joint angles can put the pads at (p, R): the wrist would be too far."""
+        return bool(np.linalg.norm(p + self.wrist @ R.T - self.shoulder, axis=1).min() > self.longest + tol)
+
+    def reach_mask(self, g_list):
+        """Item positions the wrist can serve at this yaw, at any of the given grasp heights or lifted."""
+        gx, gy = np.meshgrid(X, Y, indexing="ij")
+        out = np.zeros(gx.shape, bool)
+        for g in g_list:
+            w = self.wrist[::4] @ g["R"].T
+            for z in (g["position"][2], g["position"][2] + self.TS.CARRY_LIFT):
+                q = np.stack([gx, gy, np.full(gx.shape, z)], -1) - self.shoulder
+                d2 = np.min([((q + v) ** 2).sum(-1) for v in w], axis=0)
+                out |= d2 <= (self.longest + 0.005) ** 2
+        return out
+
+    # ---- checks
+    def _hits(self, q, margin=None, every=False):
+        """The planner's object check, plus the item in hand when one is attached."""
+        margin = self.TS.OBJECT_MARGIN if margin is None else margin
+        names = self._base_hits(q, margin, every and self.carried is None)
+        return names + self._item_hits(margin) if self.carried is not None else names
+
+    def _item_hits(self, margin):
+        e, m, d = self.e, self.e.model, self.e.ik_data              # d already holds this q
+        i, pr, Rr = self.carried
+        R = d.site_xmat[e.site_id].reshape(3, 3) @ Rr
+        p = d.site_xpos[e.site_id] + d.site_xmat[e.site_id].reshape(3, 3) @ pr
+        a = e.obj_qadr[i]
+        d.qpos[a:a + 3], d.qpos[a + 3:a + 7] = p, self.TS.rot_to_quat(R)
+        mujoco.mj_kinematics(m, d)
+        geom, out = int(e._obj_geoms[i][0]), []
+        for j, c in enumerate(e._col_ids):
+            if j != i and mujoco.mj_geomDistance(m, d, geom, int(c), margin, None) < margin:
+                out.append(f"item~{e.objects[j]['name']}")
+        out += [f"item~{m.geom(g).name}" for g in self.static
+                if mujoco.mj_geomDistance(m, d, geom, g, 0.01, None) < self.TS.STATIC_MARGIN]
+        out += [f"item~{m.body(m.geom_bodyid[g]).name}" for g in self.links
+                if mujoco.mj_geomDistance(m, d, geom, int(g), 0.01, None) < self.TS.STATIC_MARGIN]
+        if not in_aperture(self.objs[e.objects[i]["name"]], p, R):
+            out.append("item~aperture")
+        return out
+
+    def touching(self, q):
+        """Robot bodies touching the shelf, or each other, at q."""
+        ck = self.e.static_ck
+        return sorted({ck.m.body(ck.m.geom_bodyid[g]).name for pair in ck.collisions(q) for g in pair if ck.role[g] == 1})
+
+    def who(self, q):
+        """(robot body, item) pairs within the object margin at q, for reports."""
+        e, m = self.e, self.e.model
+        self._base_hits(q)
+        d, out = e.ik_data, set()
+        for j, c in enumerate(e._col_ids):
+            if j != e._focus_i:
+                for g in e._robot_geoms:
+                    if mujoco.mj_geomDistance(m, d, int(g), int(c), 0.005, None) < self.TS.OBJECT_MARGIN:
+                        out.add((m.body(m.geom_bodyid[g]).name, e.objects[j]["name"]))
+        return sorted(out)
+
+    # ---- planar geometry
+    def hand(self, width):
+        """The planner's own level-hand carry outline for this finger opening."""
+        key = round(width, 5)
+        if key not in self.rule:
+            self.rule[key] = Hand(rect_distance([((lo + hi) / 2, (hi - lo) / 2, self.TS._HAND_EY[k](width))
+                                                 for k, (lo, hi) in enumerate(self.TS.HAND_BANDS)]))
+        return self.rule[key]
+
+    def others(self, name, with_self=False):
+        return [(*self.e.obj_pos(o["name"])[:2], self.TS.footprint_radius(o)) for o in self.e.objects
+                if with_self or o["name"] != name]
+
+    def slice(self, name, g, carry=True):
+        r = self.TS.footprint_radius(self.objs[name])
+        return Slice(g["azimuth_deg"], self.others(name, not carry), self.hand(g["open_width"]), r,
+                     self.TS.CARRY_GAP, FRONT, HALF_WIDTH, with_item=carry, tol=TOL,
+                     outline=self.outline(g["width"]), wall=self.TS.STATIC_MARGIN)
+
+    # ---- arm
+    def ik(self, p, R, tier=0):
+        """Clear IK solutions from fixed starts, and what happened to the rest."""
+        key = (tier, *np.round(p, 4), *np.round(R.ravel(), 3))
+        if key not in self.ikc:
+            e, home = self.e, self.e.q_home
+            base = math.atan2(p[1], p[0])
+            turned = lambda dq: np.concatenate([[base + dq], home[1:]])
+            starts = [home, e.q_ready, turned(0), turned(.5), turned(-.5)]
+            rng = np.random.default_rng(7)               # the first 17 starts are the source planner's
+            starts += [turned(0) + rng.normal(scale=0.9, size=7) for _ in range(12)]
+            if tier:                                     # the arm is symmetric about y = 0; the starts are not
+                starts += [turned(0) + rng.normal(scale=0.9, size=7) for _ in range(TIERS[1][0] // 2 - 17)]
+                flip = np.array([-1, 1, -1, 1, -1, 1, -1])
+                starts += [np.concatenate([[2 * base], np.zeros(6)]) + flip * s for s in starts]
+            sols, parts, converged = [], {}, 0
+            for s in starts:
+                q = e.ik(p, R, s, iters=250, tol=1e-5)
+                ep, er = e.pose_error(q, p, R)
+                if ep < 1e-3 and er < 1e-2:
+                    converged += 1
+                    hit = e._static_hits(q)
+                    for h in hit:
+                        parts[h] = parts.get(h, 0) + 1
+                    if not hit and all(np.linalg.norm(q - o) > 0.05 for o in sols):
+                        sols.append(q)
+            sols.sort(key=lambda q: np.linalg.norm(q - e.q_ready))
+            self.ikc[key] = sols[:TIERS[tier][1]], converged, parts
+        return self.ikc[key]
+
+    def chain(self, q, points, R, step=0.005):
+        """Follow a polyline at fixed orientation. Returns (path, None) or (valid part, failure)."""
+        e, qs, ps = self.e, [np.array(q)], [np.array(points[0])]
+        for a, b in zip(points[:-1], points[1:]):
+            n = max(1, int(np.ceil(np.linalg.norm(b - a) / step)))
+            for t in range(1, n + 1):
+                p = a + (b - a) * t / n
+                new = e.ik(p, R, qs[-1], iters=60, tol=2e-4)
+                ep, er = e.pose_error(new, p, R)
+                fail = None
+                if ep > 2e-3 or er > 2e-2:
+                    fail = dict(kind="ik")
+                elif hit := e._static_hits(new):
+                    fail = dict(kind="structure", by=hit, link=self.touching(new))
+                elif e._object_hits(new):
+                    fail = dict(kind="object", by=self.who(new))
+                elif np.max(np.abs(new - qs[-1])) > 0.12:
+                    fail = dict(kind="jump")
+                if fail:
+                    return qs, ps, dict(fail, at=[round(float(v), 3) for v in p])
+                qs.append(new); ps.append(p)
+        return qs, ps, None
+
+    def free(self, qa, qb, seed=0):
+        try:
+            return self.e.plan_free_move(qa, qb, seed), None
+        except RuntimeError as err:
+            return None, str(err).removeprefix("free move: ")
+
+    # ---- one grasp
+    def attempt(self, name, g, seed=0, tier=0):
+        """Plan q_ref -> grasp -> outside -> handoff. Returns a record; record['plan'] holds segments."""
+        e, TS = self.e, self.TS
+        i = e.obj_id(name)
+        e._focus(i)
+        rec = dict(az=g["azimuth_deg"], level=g["grasp_level"], tier=tier, ok=False, fails=[])
+        R, pg = g["R"], np.array(g["position"])
+        side = -np.array(g["approach"])
+        out = self.slice(name, g)
+        rec["outline"] = out.connected(pg)
+        if not rec["outline"]:
+            return dict(rec, stage="outline")
+        routes = out.routes(pg, ROUTES)
+        if not routes:
+            return dict(rec, stage="outline", outline="marginal")
+        sols, converged, parts = self.ik(pg, R, tier)
+        rec.update(ik_converged=converged, ik_clear=len(sols), ik_parts=parts)
+        if not sols:
+            return dict(rec, stage="structure" if converged else "reach_limit" if self.beyond_reach(pg, R) else "ik")
+        back = self.slice(name, g, carry=False)
+        e._check_width = g["open_width"]
+        order = ["reach", "carry", "move"]
+        lift = pg + [0, 0, TS.CARRY_LIFT]
+        try:
+            for b, q_g in enumerate(sols):
+                carry = None
+                for route in routes:
+                    pts = [pg, lift] + [np.array([*xy, lift[2]]) for xy in route[1:]]
+                    qs, ps, fail = self.chain(q_g, pts, R)
+                    if fail and ps[-1][0] > STRIP:
+                        rec["fails"].append(dict(fail, stage="carry", branch=b, reached=round(float(ps[-1][0]), 3)))
+                        continue
+                    obj = e.obj_pos(i)
+                    self.carried = i, R.T @ (obj - pg), R.T @ np.eye(3)
+                    home, why = self.free(qs[-1], self.q_off, seed)
+                    self.carried = None
+                    if home is None:
+                        rec["fails"].append(dict(stage="move", kind="carry_out", why=why, branch=b))
+                        continue
+                    carry = qs, home, route
+                    break
+                if carry is None:
+                    continue
+                entry, how = self._reach(name, g, q_g, pg, side, R, back, seed, rec, b)
+                if entry is None:
+                    continue
+                qs, home, route = carry
+                rec.update(ok=True, stage="planned", branch=b, reach=how, exit_y=round(float(route[-1][1]), 3))
+                rec["plan"] = [("open", g["open_width"])] + entry + [
+                    ("close", None), ("lift_carry", qs), ("carry_out", home)]
+                return rec
+        finally:
+            e._check_width, self.carried = None, None
+        far = max(rec["fails"], key=lambda f: (order.index(f["stage"]), -f.get("reached", 0)))
+        return dict(rec, stage=far["stage"], why=far)
+
+    def _reach(self, name, g, q_g, pg, side, R, back, seed, rec, b):
+        """Level route in from the front; else the source planner's 130 mm hover and joint-space move."""
+        hover_chain, last = None, None
+        for d in (0.13, 0.11, 0.09, 0.07):
+            hover = pg + side * d
+            qs, ps, fail = self.chain(q_g, [pg, hover], R)
+            if fail:
+                last = fail
+                continue
+            hover_chain = hover_chain or qs
+            for route in back.routes(hover, 2):
+                pts = [hover] + [np.array([*xy, pg[2]]) for xy in route[1:]]
+                q2, p2, fail = self.chain(qs[-1], pts, R)
+                if fail and p2[-1][0] > STRIP:
+                    last = fail
+                    continue
+                start, why = self.free(self.q_ref, q2[-1], seed)
+                if start is not None:
+                    return [("to_front", start), ("reach", (qs + q2[1:])[::-1])], "level"
+                last = dict(kind="search", why=why)
+            break
+        if hover_chain is not None:
+            start, why = self.free(self.q_ref, hover_chain[-1], seed)
+            if start is not None:
+                return [("to_hover", start), ("reach", hover_chain[::-1])], "hover"
+            last = dict(kind="search", why=why)
+        rec["fails"].append(dict(last, stage="reach", branch=b))
+        return None, None
+
+    def grasps(self, name):
+        i = self.e.obj_id(name)
+        self.e._focus(i)
+        self.e.objects[i]["pos"] = self.e.obj_pos(i)
+        return self.TS.grasp_poses(self.e.objects[i], self.e.table_z)
+
+    # ---- execution
+    def execute(self, name, rec, every=5, frames=None):
+        """Run a plan from the current state. Nothing is reset or corrected."""
+        e, m = self.e, self.e.model
+        i = e.obj_id(name)
+        o = self.objs[name]
+        before = {n: e.obj_pos(n) for n in e.obj_index if n != name}
+        robot, obj_geom = set(map(int, e._robot_geoms)), int(e._obj_geoms[i][0])
+        touch, bad_aperture, count, step0 = {}, 0, [0], e.step
+        lag = 0.0
+
+        def step(n=1):
+            nonlocal bad_aperture
+            step0(n)
+            count[0] += n
+            if frames is not None:
+                frames(self)
+            if count[0] % every:
+                return
+            d = e.data
+            for c in d.contact[:d.ncon]:
+                a, b = int(c.geom1), int(c.geom2)
+                if c.dist >= 0:
+                    continue
+                if (a in robot) != (b in robot) and obj_geom not in (a, b) or \
+                        obj_geom in (a, b) and not {a, b} & robot and phase in ("lift_carry", "carry_out"):
+                    x = b if a in robot or a == obj_geom else a
+                    y = a if x == b else b
+                    key = f"{m.body(m.geom_bodyid[y]).name}~{m.geom(x).name or m.body(m.geom_bodyid[x]).name}"
+                    touch[key] = round(max(touch.get(key, 0), -float(c.dist) * 1000), 3)
+            if phase in ("lift_carry", "carry_out"):
+                b = d.body(name)
+                bad_aperture += not in_aperture(o, b.xpos, b.xmat.reshape(3, 3), slack=0.0)
+        e.step, phase = step, ""
+        try:
+            for phase, val in rec["plan"]:
+                if phase == "open":
+                    e.set_gripper_width(val); e.wait(200)
+                elif phase == "close":
+                    e.set_gripper(False); e.wait(400)
+                    rel0 = self._relative(name)
+                else:
+                    kind = "joint" if phase in ("to_front", "to_hover", "carry_out") else "cart"
+                    lag = max(lag, e.execute(e.segment_traj(dict(kind=kind, q=val))))
+            e.wait(100)
+        finally:
+            del e.step
+        b = e.data.body(name)
+        moved = {n: round(float(np.linalg.norm(e.obj_pos(n) - p)) * 1000, 1) for n, p in before.items()}
+        res = dict(outside=bool(extent_x(o, b.xpos, b.xmat.reshape(3, 3)) <= FRONT - TOL),
+                   at_handoff=bool(np.max(np.abs(e.q_now() - self.q_off)) < 0.05),
+                   slip_mm=round(float(np.linalg.norm(self._relative(name) - rel0)) * 1000, 1),
+                   aperture_violations=int(bad_aperture), max_moved_mm=max(moved.values(), default=0.0),
+                   touch=touch, lag=round(lag, 4))
+        res["held"] = res["slip_mm"] < 20 and e.pad_gap() > o["size"]
+        res["verified"] = (res["outside"] and res["held"] and res["at_handoff"]
+                           and not bad_aperture and res["max_moved_mm"] <= 4)
+        return res
+
+    def _relative(self, name):
+        e = self.e
+        R = e.data.site_xmat[e.site_id].reshape(3, 3)
+        return R.T @ (e.obj_pos(name) - e.grasp_pos())
+
+    # ---- actual hand outline
+    def true_outline(self, width, reach=None):
+        """Convex outlines of the hand's collision geoms seen from above. reach drops far geoms."""
+        from scipy.spatial import ConvexHull
+        e, m, d = self.e, self.e.model, self.e.ik_data
+        d.qpos[:] = e.data.qpos
+        d.qpos[e.qadr] = self.q_ref
+        d.qpos[e.grip_qadr] = e._finger_q(width)
+        mujoco.mj_kinematics(m, d)
+        ps, Rs = d.site_xpos[e.site_id].copy(), d.site_xmat[e.site_id].reshape(3, 3).copy()
+        hand, polys = set(e._subtree(m, m.body(self.TS.HAND_ROOT).id)), []
+        for g in map(int, e._robot_geoms):
+            if m.geom_bodyid[g] not in hand:
+                continue
+            if m.geom_type[g] == mujoco.mjtGeom.mjGEOM_MESH:
+                k = m.geom_dataid[g]
+                v = m.mesh_vert[m.mesh_vertadr[k]:m.mesh_vertadr[k] + m.mesh_vertnum[k]]
+            elif m.geom_type[g] == mujoco.mjtGeom.mjGEOM_BOX:
+                v = np.array(np.meshgrid(*[(-1, 1)] * 3)).reshape(3, -1).T * m.geom_size[g]
+            else:
+                raise RuntimeError(f"unexpected hand geom type {m.geom_type[g]}")
+            w = (v @ d.geom_xmat[g].reshape(3, 3).T + d.geom_xpos[g] - ps) @ Rs
+            uv = np.stack([-w[:, 2], w[:, 1]], 1)
+            uv = uv[ConvexHull(uv).vertices]
+            if reach is None or np.linalg.norm(uv, axis=1).max() <= reach:
+                polys.append(uv)
+        return polys
+
+    def outline(self, width):
+        key = "outline", round(width, 3)
+        if key not in self.rule:
+            self.rule[key] = self.true_outline(width)
+        return self.rule[key]
+
+    def solid(self, width):
+        key = "solid", round(width, 3)
+        if key not in self.rule:
+            self.rule[key] = self.true_hand(width)
+        return self.rule[key]
+
+    def true_hand(self, width, reach=None):
+        return Hand(hull_distance(self.true_outline(width, reach)))
+
+
+def extent_x(o, p, R):
+    a = R[:, 2]
+    if o["shape"] == "cylinder":
+        return p[0] + abs(a[0]) * o["height"] / 2 + o["size"] * math.sqrt(max(0, 1 - a[0] ** 2))
+    return p[0] + abs(a[0]) * o["height"] / 2 + o["size"] * (abs(R[0, 0]) + abs(R[0, 1]))
+
+
+def in_aperture(o, p, R, slack=0.015):
+    """True if the item is fully outside, or wholly between the shelf's side limits."""
+    if extent_x(o, p, R) <= FRONT:
+        return True
+    ax = R[1]
+    if o["shape"] == "cylinder":
+        w = abs(ax[2]) * o["height"] / 2 + o["size"] * math.sqrt(max(0, 1 - ax[2] ** 2))
+    else:
+        w = abs(ax[2]) * o["height"] / 2 + o["size"] * (abs(ax[0]) + abs(ax[1]))
+    return abs(p[1]) + w <= HALF_WIDTH - slack

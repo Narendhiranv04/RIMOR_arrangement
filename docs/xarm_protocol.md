@@ -1,0 +1,56 @@
+# xArm7 check of the corridor result: protocol
+
+Written before any run. Changes are appended at the end with a reason.
+
+**Question.** Do K\* = 0 at 20 items and K\* = 1 at 25 survive the RIMOR xArm7 geometry for the two-aisle layouts? If not, which constraint breaks them, and what is the simplest model that predicts it?
+
+## Fixed setup
+
+- The pinned RIMOR planner source, unmodified and hash-checked. MuJoCo 3.16.0, NumPy 2.2.6. Nominal base and `q_ref`.
+- 6 × 6 cells, 75 mm pitch, support 0.55 m, clear height 0.60 m, no side walls. Upright items, 16 level azimuths, two grasp heights.
+- Margins and virtual rules as in the source: 3 mm to structure, 5 mm to items, 6 mm carry gap, no reaching over items (each item is a vertical column), arm ceiling at the tallest item + 0.10 m.
+
+## Extraction (new; the source only moves items between cells)
+
+1. Reach the item: a level route at grasp height ending in a straight approach of at least 70 mm. If that fails, the source's own hover move.
+2. Lift 25 mm and carry upright at a fixed yaw, as the source does, on a route that leaves through the front.
+3. From the front strip or outside, a joint-space move with the item attached, to the handoff.
+
+- **Front plane:** x = 0.155 m, checked against the compiled model. The whole item must end at least 5 mm outside it.
+- **Aperture:** while any part of the item is behind the plane, all of it must stay within |y| <= 0.365 m, the shelf's inner half width. The hand and arm may use the open sides; the item may not leave there.
+- **Handoff:** an arm pose outside the shelf, still holding the item (see the changes at the end).
+- **Deviation:** the source keeps the carried item within 0.244 m of the centre line. This study allows the whole aperture and also reports a narrower limit equal to the grid width.
+
+## Outcome classes
+
+| Class | Meaning |
+|---|---|
+| VERIFIED | Full plan found and executed in MuJoCo: item held, outside, nothing else moved more than 4 mm |
+| GEOM_BLOCKED | No route for the hand and item outline at any of the 16 azimuths, on a grid test that errs towards "possible". A proof within the stated rules, not for other grasps or rules |
+| REACH_BLOCKED | The outline alone has a route, but every such route needs the wrist further from the shoulder than the arm is long. Also a proof |
+| NO_PLAN | Geometry allows a route but no plan was found. The furthest failure is recorded: IK, structure, arm against item, or free-move search. Never read as infeasible |
+| EXEC_FAIL | A plan was found but execution did not verify |
+
+## Runs
+
+1. Empty shelf: 36 cells, reference cylinder (radius 18 mm, height 150 mm), all 32 grasps.
+2. Two-aisle layouts with 20, 24 and 25 reference cylinders, every item as the target.
+3. The same layouts with three fixed mixed inventories, drawn from the RIMOR size ranges with public seeds 0, 1 and 2.
+4. At 25 items: the proposed relocation of the item at cell 31 to cell 4, return to `q_ref`, then each target that needed it.
+
+At most 8 worker processes at low priority. Other jobs on the host take precedence.
+
+## Predictions
+
+- Every cell is extractable on the empty shelf.
+- Most items behind the front row fail in the inner columns. The hand is about 144 mm across its linkage and 104 mm behind it, against 114 mm between 18 mm items across a one-column aisle, and it cannot turn inside one.
+- The outer columns do better than the corridor model suggests, because the hand can work from the open sides.
+
+**What would overturn the concern:** inner-column items in rows 2 to 5 verified in the 20-item layout.
+
+## Changes before any recorded run
+
+- **Handoff pose.** At `q_ref` the held item points into the shelf and its end stays behind the front plane. The handoff is now a hand-down pose at x = 0.065 m, y = 0, z = 0.75 m, turned 90 degrees so the item lies along the front. Found on an empty-shelf smoke test.
+- **Creep.** A held item creeps along the fingers at about 1 mm/s in MuJoCo, up to about 15 mm per extraction. Physics is unchanged. The planned aperture clearance is 15 mm instead of 3 mm, and creep is recorded. "Held" allows up to 20 mm.
+- **Back wall and reach.** The outline test now includes the shelf's back wall; without it, grasps from behind the shelf passed. A reach test separates "too far for the arm" from "IK did not converge". A second IK tier (90 starts, half of them mirrored) is tried before NO_PLAN is recorded, because the default starts are not symmetric. Found on a 20-target smoke test.
+- **Lower bound.** For blocked items, the fewest items that must be deleted before any yaw has a route within the arm's length is also reported. Moving an item cannot help more than deleting it, so this bounds that target's relocations from below under the stated rules.
