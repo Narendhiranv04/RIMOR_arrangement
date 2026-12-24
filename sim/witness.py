@@ -18,22 +18,24 @@ import mujoco
 import numpy as np
 
 from .arm import CELLS, NPHI, Arm
-from .extract import FRONT, Shelf
+from .extract import FRONT, Monitor, Shelf, records
 from .onemove import Judge, cells_of
 from .reach import AX, AY, BIT, GX, bits
-from .scenes import inventory
 
 
 class Bench:
-    def __init__(self, folder, margin, moves, placed=None):
-        self.arm, self.last, self.placed = Arm(), None, placed or {}
+    def __init__(self, folder, margin, moves, placed=None, inventory="nominal", limit=None):
+        """limit: CPU seconds for one request. Running out is reported as such and says nothing about feasibility."""
+        self.arm, self.last, self.placed, self.inventory = Arm(), None, placed or {}, inventory
+        self.limit, self.t0 = limit or float("inf"), 0
         self.judge = Judge(folder, margin, moves, joined=True)
         self.R = self.judge.R
         self.margin = max(0.005, margin - 0.002)                # between nodes; never below the source's 5 mm
+        self.exit, self.mix = 0.03, None                        # how far (m) the item's centre goes out before the final swing; an rng for other plans
         self.goals = (GX <= 0.17).ravel().astype(np.uint8), self.R.goal      # well in front of the items first
 
     def shelf(self, cells):
-        objs = inventory("nominal", len(cells))
+        objs = records(self.inventory, len(cells))
         s = Shelf(objs, {o["id"]: c for o, c in zip(objs, cells)}, carry="mesh")
         for k, c in enumerate(cells):                                          # start from where loading left the items
             if c in self.placed:
@@ -42,20 +44,28 @@ class Bench:
         mujoco.mj_forward(s.e.model, s.e.data)
         return s
 
-    def straight(self, s, d, path, R, z, first, name, approach):
+    def late(self):
+        return time.process_time() - self.t0 > self.limit
+
+    def straight(self, s, d, path, R, z, first, name, approach, at):
         """The hand's way in along table nodes, ending in a straight approach: 70 mm or more as the source does
-        if possible, else shorter, else along the nodes only. Every step is checked in all cases."""
+        if possible, else shorter, else along the nodes only. Every step is checked in all cases.
+        at: where the hand must end. The last node is the cell centre; an item that stands elsewhere is gripped where it is."""
         where = np.searchsorted(d["first"], path, side="right") - 1
         pts = np.stack([AX[where // len(AY)], AY[where % len(AY)]], 1)
+        off = np.linalg.norm(at - pts[-1]) > 0.001
+        if off:
+            pts[-1] = at
+        last = d["key"][path[-1]] >> 3
         for back in (0.13, 0.11, 0.09, 0.07, 0.05, 0.03):
             h = pts[-1] - approach[:2] * back
             far = np.linalg.norm(pts - h, axis=1)
             for k in np.flatnonzero(far < 0.03)[np.argsort(far[far < 0.03])][:4]:
-                a = self.dense(s, d, path[:k + 1], R, z, first, name=name, end=(h, d["key"][path[-1]] >> 3))
-                b = a and self.dense(s, d, path[-1:], R, z, a[-1], name=name, start=h)
+                a = self.dense(s, d, path[:k + 1], R, z, first, name=name, end=(h, last))
+                b = a and self.dense(s, d, path[:0] if off else path[-1:], R, z, a[-1], name=name, start=h, end=(at, last) if off else None)
                 if b:
                     return a + b
-        return self.dense(s, d, path, R, z, first, name=name)
+        return self.dense(s, d, path[:-1] if off else path, R, z, first, name=name, end=(at, last) if off else None)
 
     def dense(self, s, d, path, R, z, first, carried=None, name=None, start=None, end=None):
         """Joint path along table nodes at hand height z, checked at every step. None if a step fails.
@@ -65,7 +75,7 @@ class Bench:
         pts = np.stack([AX[where // len(AY)], AY[where % len(AY)]], 1)
         key = d["key"][path] >> 3
         if start is not None:
-            pts, key = np.vstack([start, pts]), np.r_[key[0], key]
+            pts, key = np.vstack([start, pts]), np.r_[key[0] if len(key) else end[1], key]
         if end is not None:
             pts, key = np.vstack([pts, end[0]]), np.r_[key, end[1]]
         phi, plain = -np.pi + 2 * np.pi * key / NPHI, start is None and end is None
@@ -161,10 +171,13 @@ class Bench:
 
     def options(self, find):
         """Routes in every table and arm branch, first those that end well in front of the shelf."""
-        done = set()
+        done, tables = set(), self.R.t if self.mix is None else [self.R.t[k] for k in self.mix.permutation(len(self.R.t))]
         for pick in range(4):
             for goal in self.goals:
-                for d in self.R.t:
+                for d in tables:
+                    if self.late():
+                        self.why.append("time limit")
+                        return
                     if (d["k"], pick) in done:
                         continue
                     self.R.goal = goal
@@ -202,9 +215,9 @@ class Bench:
             held = e.obj_id(name), R.T @ (e.obj_pos(name) - pg), R.T.copy()
             try:
                 q0 = np.array(din["q"][entry[0]], float)
-                reach = self.straight(s, din, entry, R, pg[2], q0, name, g["approach"])       # at grasp height, else above and down
+                reach = self.straight(s, din, entry, R, pg[2], q0, name, g["approach"], pg[:2])       # at grasp height, else above and down
                 if reach is None:
-                    reach = self.straight(s, din, entry, R, pg[2] + lift, q0, name, g["approach"])
+                    reach = self.straight(s, din, entry, R, pg[2] + lift, q0, name, g["approach"], pg[:2])
                     down = reach and self.vertical(s, reach[-1], pg[:2], R, pg[2] + lift, pg[2])
                     if not down:
                         why.append("approach" if reach is None else "down")
@@ -214,8 +227,9 @@ class Bench:
                 end = None
                 if goal is None and strict:
                     n = int(np.searchsorted(d["first"], carry[-1], side="right")) - 1
-                    end = np.array([FRONT - 0.03, AY[n % len(AY)]]), d["key"][carry[-1]] >> 3
-                out = up and self.dense(s, d, carry, R, pg[2] + lift, up[-1], held, end=end)
+                    end = np.array([FRONT - self.exit, AY[n % len(AY)]]), d["key"][carry[-1]] >> 3
+                away = np.linalg.norm(pg[:2] - e.cell_xy(cell)) > 0.001
+                out = up and self.dense(s, d, carry, R, pg[2] + lift, up[-1], held, start=pg[:2] if away else None, end=end)
                 if not out:
                     why.append("carry" if up else "lift")
                     continue
@@ -251,9 +265,9 @@ class Bench:
                     # the way out is a checked way in, reversed, on the arm branch the hand is on
                     dout, away = r[2]
                     qs = np.array(dout["q"][away[0]], float)
-                    back = self.straight(s, dout, away, R, pg[2], qs, name, g["approach"])
+                    back = self.straight(s, dout, away, R, pg[2], qs, name, g["approach"], xy)
                     if back is None:
-                        back = self.straight(s, dout, away, R, pg[2] + lift, qs, name, g["approach"])
+                        back = self.straight(s, dout, away, R, pg[2] + lift, qs, name, g["approach"], xy)
                         drop = back and self.vertical(s, back[-1], xy, R, pg[2] + lift, pg[2])
                         back = drop and back + drop
                     back = back[::-1] if back and np.abs(back[-1] - low[-1]).max() < 0.02 else None
@@ -276,17 +290,19 @@ class Bench:
         for src, dst in [*moves, (target, None)]:
             name, others = at.pop(tuple(src)), 0
             others = bits(CELLS.index(c) for c in at)
+            home = {n: e.obj_pos(n) for n in e.obj_index}
             state = e.data.qpos.copy(), e.data.qvel.copy(), e.data.ctrl.copy(), e.data.act.copy()
             good = False
             for p in self.first(self.plan(s, name, src, others, goal=dst), tries):
-                r = s.execute(name, p)
-                good = bool(r["verified"]) if dst is None else (
+                watch = Monitor(s, name, home, gaps=False)
+                r = s.execute(name, p, monitor=watch)
+                good = bool(r["verified"]) and watch.tilt < 10 if dst is None else (       # the same tilt limit as sim.replay
                     (e.cell_of(name) or ())[:2] == tuple(dst) and r["max_moved_mm"] <= 4
                     and not r["aperture_violations"] and max(r["touch"].values(), default=0) <= 0.5
                     and abs(float(e.obj_pos(name)[2]) - e.table_z - s.objs[name]["height"] / 2) < 0.003
                     and bool(np.max(np.abs(e.q_now() - s.q_ref)) < 0.05))
                 off = None if dst is None else round(1000 * float(np.linalg.norm(e.obj_pos(name)[:2] - e.cell_xy(dst))), 1)
-                rec["runs"].append(dict(item=src, to=dst, az=p["az"], level=p["level"], ok=good, off_mm=off, **r))
+                rec["runs"].append(dict(item=src, to=dst, az=p["az"], level=p["level"], ok=good, off_mm=off, tilt_until_out=round(watch.tilt, 1), **r))
                 if good:
                     steps.append(p["plan"])
                     break
@@ -300,19 +316,33 @@ class Bench:
                 at[tuple(dst)] = name
         return dict(rec, ok=True, steps=steps)
 
-    def unload(self, cells, order, n):
-        """A checked route for item number n of this unloading order, after the ones before it have gone.
-        Reversed, the routes load the shelf."""
+    def unload(self, cells, order, n, tries=16):
+        """An executed route for item number n of this unloading order, after the ones before it have gone.
+        Reversed, the routes load the shelf. Trials that failed are kept in the record."""
         s = self.shelf(cells)
         e, left = s.e, [tuple(c) for c in order[n:]]
         for k, c in enumerate(cells):
             if c not in left:
                 a = e.obj_qadr[e.obj_id(f"i{k:02d}")]
-                e.data.qpos[a:a + 3] = [3 + 0.2 * k, 3, 0.1]
+                e.data.qpos[a:a + 3] = [3 + 0.2 * k, 3, s.objs[f"i{k:02d}"]["height"] / 2]
         mujoco.mj_forward(e.model, e.data)
         c = left[0]
-        p = next(iter(self.plan(s, f"i{cells.index(c):02d}", c, bits(CELLS.index(x) for x in left[1:]))), None)
-        return dict(cell=c, ok=p is not None, why=self.why), p and [p["plan"]]
+        name, start, runs = f"i{cells.index(c):02d}", e.data.qpos.copy(), []
+        home, inside = {q: e.obj_pos(q) for q in e.obj_index}, [f"i{cells.index(q):02d}" for q in left[1:]]
+        for p in self.first(self.plan(s, name, c, bits(CELLS.index(x) for x in left[1:])), tries):
+            watch = Monitor(s, name, home, gaps=False)
+            r = s.execute(name, dict(plan=p["plan"][:-1]), monitor=watch)      # loading starts upright at the front, not at the handoff pose
+            moved = max([1000 * float(np.linalg.norm(e.obj_pos(q) - home[q])) for q in inside], default=0)
+            ok = r["held"] and not r["aperture_violations"] and moved <= 4 \
+                and max(r["touch"].values(), default=0) <= 0.5 and watch.tilt < 10
+            runs.append(dict(az=p["az"], level=p["level"], ok=bool(ok), slip_mm=r["slip_mm"], tilt=round(watch.tilt, 1), moved_mm=round(moved, 1), touch=r["touch"]))
+            if ok:
+                return dict(cell=c, ok=True, trials=runs), [p["plan"]]
+            e.data.qpos[:], e.data.qvel[:], e.held = start, 0, None
+            e.q_cmd = s.q_ref.copy()
+            e.data.ctrl[e.act_arm] = e.q_cmd
+            mujoco.mj_forward(e.model, e.data)
+        return dict(cell=c, ok=False, trials=runs, why=self.why), None
 
     @staticmethod
     def first(it, n):
@@ -332,6 +362,7 @@ def init(*args):
 
 def job(j):
     t0, (key, cells, target, moves, order) = time.time(), j
+    B.t0 = time.process_time()
     try:
         if target is None:
             r, plans = B.unload(cells, order, moves)
@@ -340,7 +371,14 @@ def job(j):
         tried, dead = [], []
         for k in range(moves + 1):                                             # fewest relocations first
             n = 0
-            for seq in B.first(B.judge.sequences(s, t, k), 400):
+            # with a time limit, that decides: 400 sequences may all start with one move that is already known to fail
+            seqs = B.first(B.judge.sequences(s, t, k), 400 if B.limit == float("inf") else 100_000)
+            if B.mix is not None:
+                seqs = [q for q in B.first(seqs, 2000) if len(q) == k]
+                seqs = [seqs[i] for i in B.mix.permutation(len(seqs))]
+            for seq in seqs:
+                if B.late():
+                    break
                 if len(seq) != k or any(seq[:len(x)] == x for x in dead):      # the same start fails the same way
                     continue
                 if n == 12:
@@ -351,7 +389,7 @@ def job(j):
                     return dict({x: v for x, v in rec.items() if x != "steps"}, key=key, tried=tried, seconds=round(time.time() - t0)), rec["steps"]
                 dead.append(seq[:sum(x["ok"] for x in rec["runs"]) + 1])
                 tried.append((seq, rec["why"], [(x["ok"], x["slip_mm"], x["max_moved_mm"], x["aperture_violations"]) for x in rec["runs"]]))
-        return dict(key=key, target=target, ok=False, tried=tried, seconds=round(time.time() - t0)), None
+        return dict(key=key, target=target, ok=False, tried=tried, time_limit=B.late(), seconds=round(time.time() - t0)), None
     except Exception:
         import traceback
         return dict(key=key, target=target, ok=False, error=traceback.format_exc()[-1500:]), None
@@ -369,6 +407,8 @@ if __name__ == "__main__":
     ap.add_argument("--tag", default="")
     ap.add_argument("--placed", help="output of sim.replay --load: start from those positions")
     ap.add_argument("--only", help="one target, as row,column")
+    ap.add_argument("--inventory", default="nominal", help="a name from sim.scenes, or a JSON list of object records in the order of the cells")
+    ap.add_argument("--limit", type=float, help="CPU seconds per request")
     a = ap.parse_args()
     lay = json.load(open(a.layout))
     cells = [tuple(c) for c in lay["layout"]]
@@ -384,7 +424,7 @@ if __name__ == "__main__":
         jobs = [(f"{a.tag}unload{n:02d}", cells, None, n, lay["unload"]) for n in range(len(cells))] + jobs
     done = {json.loads(x)["key"] for x in out.read_text().splitlines()} if out.exists() else set()
     jobs = [j for j in jobs if j[0] not in done]
-    with get_context("spawn").Pool(min(a.workers, 8), init, (a.tables, a.margin, a.moves, placed)) as pool, out.open("a") as f:
+    with get_context("spawn").Pool(min(a.workers, 8), init, (a.tables, a.margin, a.moves, placed, a.inventory, a.limit)) as pool, out.open("a") as f:
         for r, steps in pool.imap_unordered(job, jobs):
             f.write(json.dumps(r) + "\n"); f.flush()
             if steps:

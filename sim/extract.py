@@ -382,8 +382,9 @@ class Shelf:
         return self.TS.grasp_poses(self.e.objects[i], self.e.table_z)
 
     # ---- execution
-    def execute(self, name, rec, every=5, frames=None):
-        """Run a plan from the current state. Nothing is reset or corrected."""
+    def execute(self, name, rec, every=5, frames=None, monitor=None):
+        """Run a plan from the current state. Nothing is reset or corrected.
+        monitor: a Monitor, called after every simulation step. It only reads, so the result is the same without it."""
         e, m = self.e, self.e.model
         i = e.obj_id(name)
         o = self.objs[name]
@@ -394,7 +395,12 @@ class Shelf:
 
         def step(n=1):
             nonlocal bad_aperture
-            step0(n)
+            if monitor is None:
+                step0(n)
+            else:
+                for _ in range(n):
+                    step0(1)
+                    monitor(phase)
             count[0] += n
             if frames is not None:
                 frames(self)
@@ -424,11 +430,15 @@ class Shelf:
                     rel0 = self._relative(name)
                 elif phase == "release":
                     rel1 = self._relative(name)
+                    if monitor is not None:
+                        monitor.save("release")
                     e.set_gripper_width(val); e.wait(300)
                 else:
                     kind = "joint" if phase in ("to_front", "to_hover", "carry_out") else "cart"
                     lag = max(lag, e.execute(e.segment_traj(dict(kind=kind, q=val))))
             e.wait(100)
+            if monitor is not None:
+                monitor.save("end")
         finally:
             del e.step
         b = e.data.body(name)
@@ -490,6 +500,129 @@ class Shelf:
 
     def true_hand(self, width, reach=None):
         return Hand(hull_distance(self.true_outline(width, reach)))
+
+
+class Monitor:
+    """Measurements at every simulation step while one item is handled. Reads the simulator, never changes it.
+
+    contact   deepest contact (mm) of the robot or the handled item with anything else, except the held item on the board where
+              it is picked up and set down (within 5 mm), which is `support`. Before the grip the item just rests on the board
+    pushed    how far the hand moved the item before it was lifted (mm)
+    gap       least separation (mm, up to `cap`) of the arm with hand, and of the item in it, from each bystander's real shape
+              and from the shelf. Measured every step within 2 mm, and further apart no later than a closing speed of 1 m/s
+              allows. These are samples: they do not certify separation between steps
+    drift     largest distance (mm) of any bystander from its position in `home`, at any time
+    tilt, back_in   largest tilt until the whole item is outside, and how far it later comes back over the front plane
+    """
+    def __init__(self, shelf, name, home, cap=0.02, gaps=True):
+        e, m = shelf.e, shelf.e.model
+        self.s, self.name, self.o, self.cap, self.gaps = shelf, name, shelf.objs[name], cap, gaps
+        i, self.body = e.obj_id(name), m.body(name).id
+        self.robot, self.item = np.zeros(m.ngeom, bool), int(e._obj_geoms[i][0])
+        self.robot[e._robot_geoms] = True
+        self.shelf_geoms = np.array([m.geom(n).id for n in ("floor_board", "back_wall", "ceiling", "front_step")])
+        assert np.all(m.geom_type[self.shelf_geoms] == mujoco.mjtGeom.mjGEOM_BOX)
+        self.board, self.by = m.geom("floor_board").id, [o["name"] for o in e.objects if o["name"] != name]
+        self.by_geoms = np.array([int(e._obj_geoms[e.obj_id(n)][0]) for n in self.by], int)
+        self.adr = np.array([e.obj_qadr[e.obj_id(n)] for n in self.by], int)
+        self.home = np.array([home[n] for n in self.by]).reshape(-1, 3)
+        self.start, self.floor = e.obj_pos(name)[:2], []
+        self.contact, self.where, self.support, self.steps, self.checks, self.due = 0.0, None, 0.0, 0, 0, 0
+        self.drift, self.drifted, self.tilt, self.back, self.out = 0.0, None, 0.0, 0.0, False
+        self.near, self.states, self.pushed = {}, {}, 0.0
+
+    def label(self, g):
+        m = self.s.e.model
+        return m.geom(int(g)).name or m.body(m.geom_bodyid[int(g)]).name
+
+    def __call__(self, phase):
+        m, d = self.s.e.model, self.s.e.data
+        self.steps += 1
+        if d.ncon:
+            g, dist = d.contact.geom[:d.ncon], d.contact.dist[:d.ncon]
+            a, b = g[:, 0], g[:, 1]
+            ra, rb, ia, ib = self.robot[a], self.robot[b], a == self.item, b == self.item
+            mine = (dist < 0) & ((ra | ia) != (rb | ib))
+            for k in np.flatnonzero(mine):
+                x, y = (a[k], b[k]) if ra[k] or ia[k] else (b[k], a[k])
+                deep = -1000 * float(dist[k])
+                if x == self.item and y == self.board:                          # resting or scraping: decided at the end
+                    if phase in ("lift_carry", "carry_out"):
+                        self.floor.append((*d.xpos[self.body][:2], deep, phase))
+                elif deep > self.contact:
+                    self.contact, self.where = deep, f"{self.label(x)}~{self.label(y)} in {phase}"
+        if len(self.by):
+            far = np.linalg.norm(d.qpos[self.adr[:, None] + np.arange(3)] - self.home, axis=1)
+            k = int(far.argmax())
+            if 1000 * far[k] > self.drift:
+                self.drift, self.drifted = 1000 * float(far[k]), self.by[k]
+        p, R = d.xpos[self.body], d.xmat[self.body].reshape(3, 3)
+        if phase in ("open", "to_front", "reach", "close"):
+            self.pushed = max(self.pushed, 1000 * float(np.linalg.norm(p[:2] - self.start)))
+        over = 1000 * float(extent_x(self.o, p, R) - FRONT)
+        if self.out:
+            self.back = max(self.back, over)
+        else:
+            self.tilt = max(self.tilt, float(np.degrees(np.arccos(np.clip(R[2, 2], -1, 1)))))
+            self.out = bool(over <= -5)
+        if self.gaps and self.steps >= self.due:
+            self.checks += 1
+            self.due = self.steps + int(np.clip(1000 * self.measure(m, d, phase) / 2, 1, 1000 * self.cap / 2))
+
+    def measure(self, m, d, phase):
+        held, least = phase in ("lift_carry", "carry_out"), self.cap
+        robot = self.s.e._robot_geoms
+        for who, geoms in (("arm", robot),) + ((("item", np.array([self.item])),) if held else ()):
+            c, r = d.geom_xpos[geoms], m.geom_rbound[geoms]
+            for what, others in (("item", self.by_geoms), ("shelf", self.shelf_geoms)):
+                for y in others:
+                    if who == "item" and y == self.board and phase == "lift_carry":
+                        continue                                                # it starts and ends on the board
+                    if what == "shelf":
+                        far = np.linalg.norm(np.maximum(np.abs(c - d.geom_xpos[y]) - m.geom_size[y], 0), axis=1) - r
+                    else:
+                        far = np.linalg.norm(c - d.geom_xpos[y], axis=1) - r - m.geom_rbound[y]
+                    for g in geoms[far < self.cap]:
+                        x = mujoco.mj_geomDistance(m, d, int(g), int(y), self.cap, None)
+                        least = min(least, x)
+                        key = who, self.label(y)
+                        if x < self.near.get(key, self.cap):
+                            self.near[key] = x
+        return max(least, 0)
+
+    def save(self, when):
+        """The state now: every pose and velocity, arm and gripper included, in the simulator's own order."""
+        d = self.s.e.data
+        self.states[when] = dict(time=round(d.time, 3), **{k: np.round(getattr(d, k), 6).tolist() for k in ("qpos", "qvel", "ctrl", "act")})
+
+    def result(self):
+        end = self.s.e.obj_pos(self.name)[:2]
+        for x, y, deep, phase in self.floor:
+            if min(np.linalg.norm((x, y) - self.start), np.linalg.norm((x, y) - end)) <= 0.005:
+                self.support = max(self.support, deep)
+            elif deep > self.contact:
+                self.contact, self.where = deep, f"{self.name}~floor_board in {phase}"
+        least = lambda who, names: min(((1000 * v, k[1]) for k, v in self.near.items() if k[0] == who and k[1] in names), default=None)
+        by, shelf = [self.label(g) for g in self.by_geoms], [self.label(g) for g in self.shelf_geoms]
+        gap = {f"{who}~{what}": None if (x := least(who, names)) is None else [round(x[0], 2), x[1]]
+               for who in ("arm", "item") for what, names in (("bystander", by), ("shelf", shelf))}
+        return dict(contact_mm=round(self.contact, 3), contact_with=self.where, support_mm=round(self.support, 3), pushed_mm=round(self.pushed, 2),
+                    drift_mm=round(self.drift, 3), drift_of=self.drifted, tilt_until_out=round(self.tilt, 2), out=self.out,
+                    back_in_mm=round(self.back, 1) if self.out else None, sampled_steps=self.steps,
+                    **(dict(gap_mm=gap, gap_cap_mm=1000 * self.cap, gap_samples=self.checks,
+                            gap_each_mm={f"{a}~{b}": round(1000 * v, 2) for (a, b), v in sorted(self.near.items())}) if self.gaps else {}))
+
+
+def records(kind, n):
+    """Object records: a named inventory, a JSON file with a list of records, or the list itself."""
+    if isinstance(kind, str):
+        if not kind.endswith(".json"):
+            from .scenes import inventory
+            return inventory(kind, n)
+        import json
+        kind = json.load(open(kind))
+    assert len(kind) >= n
+    return [dict(o, id=f"i{k:02d}") for k, o in enumerate(kind[:n])]
 
 
 def extent_x(o, p, R):

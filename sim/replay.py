@@ -10,10 +10,18 @@ presses more than 0.5 mm into the shelf or another item, and
 the target is carried out upright (within 10 degrees until all of it is outside), crosses only inside the opening, and is
 still held at the handoff pose. That pose is the source's: it holds the item level, just in front of the shelf, so the
 joint move to it can swing the item back over the front strip. back_in_mm reports by how much.
+
+That score is kept as it was. Beside it, each step has `dense`: what sim.extract.Monitor measured at every simulation step.
+`strict` (sim.robust) asks for no contact, at most 4 mm of drift over the whole request, and an exit that never comes back.
+`reasons` lists why a run failed. Separation is sampled, so nothing here certifies it between samples.
+
+  --load --save state.npz    also keep the full settled state: poses, velocities, arm, gripper
+  --state state.npz          start every request from a copy of that state, instead of --placed (positions only)
 """
 import argparse
 import json
 import os
+import time
 from multiprocessing import get_context
 from pathlib import Path
 
@@ -21,6 +29,9 @@ import numpy as np
 
 from .arm import CELLS
 from .reach import XY
+from .robust import NOTE, reasons, strict
+
+STATE = "qpos", "qvel", "act", "ctrl", "qacc_warmstart"
 
 
 def steps_of(file):
@@ -32,18 +43,26 @@ def steps_of(file):
     return [steps[i] for i in sorted(steps)]
 
 
-def run(job, frames=None):
-    from .extract import FRONT, Shelf, extent_x
-    from .scenes import inventory
+def run(job, frames=None, gaps=True, states=True):
+    """job: (cells, target, trace file, placed positions or None[, inventory[, state file]])."""
+    from .extract import FRONT, Monitor, Shelf, extent_x, records
     import mujoco
-    cells, target, file, placed = job
-    objs = inventory("nominal", len(cells))
+    cells, target, file, placed, kind, state = (*job, *("nominal", None)[len(job) - 4:])
+    t0, objs = time.process_time(), records(kind, len(cells))
     s = Shelf(objs, {o["id"]: c for o, c in zip(objs, cells)}, carry="mesh")
     e, at, rows = s.e, {c: f"i{k:02d}" for k, c in enumerate(cells)}, []
     for c, xy in (placed or {}).items():                                       # where loading really left the items
         a = e.obj_qadr[e.obj_id(at[c])]
         e.data.qpos[a:a + 2] = xy
     mujoco.mj_forward(e.model, e.data)
+    if state:
+        z = np.load(state)
+        e.data.time = float(z["time"])
+        for k in STATE:
+            getattr(e.data, k)[:] = z[k]
+        mujoco.mj_forward(e.model, e.data)
+        e.data.qacc_warmstart[:], e.q_cmd = z["qacc_warmstart"], e.data.ctrl[e.act_arm].copy()
+    home = {n: e.obj_pos(n) for n in e.obj_index}                              # drift is measured from here, over all steps
     plans = steps_of(file)
     for n, plan in enumerate(plans):
         last = n == len(plans) - 1
@@ -63,7 +82,12 @@ def run(job, frames=None):
             seen.append([1000 * (extent_x(o, b.xpos, R) - FRONT), float(np.degrees(np.arccos(np.clip(R[2, 2], -1, 1))))])
             if frames:
                 frames(sh)
-        r = s.execute(name, dict(plan=plan), frames=watch)
+        mon = Monitor(s, name, home, gaps=gaps)
+        r = s.execute(name, dict(plan=plan), frames=watch, monitor=mon)
+        r["dense"] = mon.result()
+        if states:
+            r["states"] = mon.states
+        home[name] = e.obj_pos(name)
         z = np.array(seen)
         gone = np.flatnonzero(z[1:, 0] <= -5)
         r["tilt_until_out"] = round(float(z[1:][:gone[0] + 1 if len(gone) else None, 1].max()), 1)
@@ -79,19 +103,20 @@ def run(job, frames=None):
                          and not r["aperture_violations"] and max(r["touch"].values(), default=0) <= 0.5, **r))
         at[dst] = name
     drift = {c: round(1000 * float(np.linalg.norm(e.obj_pos(n)[:2] - e.cell_xy(c))), 1) for c, n in at.items()}
-    return dict(target=target, relocations=len(plans) - 1, ok=len(rows) == len(plans) and all(r["ok"] for r in rows), steps=rows,
-                worst_offset_mm=max(drift.values(), default=0))
+    out = dict(target=target, relocations=len(plans) - 1, ok=len(rows) == len(plans) and all(r["ok"] for r in rows), steps=rows,
+               worst_offset_mm=max(drift.values(), default=0))
+    return dict(out, strict=strict(out), reasons=reasons(out), cpu_s=round(time.process_time() - t0, 1))
 
 
-def stock(cells, order, folder, tag, slip, front):
+def stock(cells, order, folder, tag, slip, front, kind="nominal", save=None):
     """Load an empty shelf with the unloading paths reversed: each item starts in the hand at the handoff pose, or
     (front) upright just outside the opening, where the carry path begins. The handoff pose points the hand down, so
     the item slides along the fingers there.
-    slip: cell -> how far the item ended from its cell in an earlier pass. It is handed over shifted by that much."""
+    slip: cell -> how far the item ended from its cell in an earlier pass. It is handed over shifted by that much.
+    save: a file for the full state after another second of rest."""
     import mujoco
-    from .extract import Shelf
-    from .scenes import inventory
-    objs = inventory("nominal", len(cells))
+    from .extract import Shelf, records
+    objs = records(kind, len(cells))
     s = Shelf(objs, {o["id"]: c for o, c in zip(objs, cells)}, carry="mesh")
     e, rows, m = s.e, [], s.e.model
     home = {c: e.obj_pos(f"i{k:02d}").copy() for k, c in enumerate(cells)}
@@ -166,6 +191,13 @@ def stock(cells, order, folder, tag, slip, front):
             break
     for r in rows:
         r["xy"] = [round(float(v), 5) for v in e.obj_pos(f"i{cells.index(r['cell']):02d}")[:2]]
+    if save and len(rows) == len(cells) and rows[-1]["ok"]:
+        e.wait(500)
+        np.savez(save, time=e.data.time, **{k: getattr(e.data, k) for k in STATE})
+        d = e.data
+        print("settled: fastest item", max(float(np.abs(d.qvel[v:v + 6]).max()) for _, v in adr.values()), "arm off q_ref by, rad", float(np.abs(e.q_now() - s.q_ref).max()),
+              "largest tilt, deg", max(float(np.degrees(np.arccos(min(1, d.body(n).xmat[8])))) for n in s.objs), "moved since loading, mm",
+              max(1000 * float(np.linalg.norm(e.obj_pos(f"i{cells.index(r['cell']):02d}")[:2] - r["xy"])) for r in rows))
     return rows
 
 
@@ -175,9 +207,8 @@ def film(job, to):
     from PIL import Image
     seen = []
     run(job, lambda s: seen.append(s.e.data.qpos.copy()) if not seen or np.max(np.abs(seen[-1] - s.e.data.qpos)) > 0.04 else None)
-    from .extract import Shelf
-    from .scenes import inventory
-    objs = inventory("nominal", len(job[0]))
+    from .extract import Shelf, records
+    objs = records(job[4] if len(job) > 4 else "nominal", len(job[0]))
     e = Shelf(objs, {o["id"]: c for o, c in zip(objs, job[0])}, carry="mesh").e
     view, cam, d = mujoco.Renderer(e.model, 720, 960), mujoco.MjvCamera(), mujoco.MjData(e.model)
     cam.lookat[:], cam.distance, cam.azimuth, cam.elevation = [0.35, -0.05, 0.66], 1.25, 20, -48
@@ -247,6 +278,9 @@ if __name__ == "__main__":
     ap.add_argument("--to", type=Path)
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--load", action="store_true", help="execute the loading sequence into an empty shelf")
+    ap.add_argument("--save", type=Path, help="--load: file for the full settled state")
+    ap.add_argument("--state", type=Path, help="start from copies of a --save state")
+    ap.add_argument("--inventory", default="nominal", help="a name from sim.scenes, or a JSON list of object records in the order of the cells")
     a = ap.parse_args()
     os.nice(15)
     lay = json.load(open(a.layout))
@@ -255,7 +289,7 @@ if __name__ == "__main__":
     if a.load:
         slip = {}
         for k in range(a.passes):
-            rows = stock(cells, lay["unload"], a.traces, a.tag.replace("/", "_"), slip, a.front)
+            rows = stock(cells, lay["unload"], a.traces, a.tag.replace("/", "_"), slip, a.front, a.inventory, a.save if k == a.passes - 1 else None)
             print("pass", k + 1, "loaded", sum(r["ok"] for r in rows), "largest offset, mm", max(r["off_mm"] for r in rows), [(r["cell"], *(np.round(1000 * (r["xy"] - XY[CELLS.index(r["cell"])]), 1).tolist())) for r in rows], flush=True)
             for r in rows:
                 slip[r["cell"]] = slip.get(r["cell"], 0) + (0.5 if k else 1) * np.array([*(r["xy"] - XY[CELLS.index(r["cell"])]), 0])
@@ -263,14 +297,15 @@ if __name__ == "__main__":
         print(sum(r["ok"] for r in rows), "of", len(cells), "loaded")
     elif a.film:
         t = tuple(map(int, a.film.split(",")))
-        film((cells, t, file(t), None), a.to)
+        film((cells, t, file(t), None, a.inventory), a.to)
     elif a.draw:
         draw(cells, [json.loads(x) for x in a.out.read_text().splitlines()], a.to)
     else:
         placed = a.placed and {tuple(r["cell"]): r["xy"] for r in map(json.loads, a.placed.read_text().splitlines())}
         with get_context("spawn").Pool(min(a.workers, 8)) as pool:
-            rows = pool.map(run, [(cells, t, file(t), placed) for t in cells], chunksize=1)
+            rows = pool.map(run, [(cells, t, file(t), placed, a.inventory, a.state) for t in cells], chunksize=1)
         a.out.write_text("".join(json.dumps(r) + "\n" for r in rows))
         for r in rows:
-            print(r["target"], r["relocations"], "ok" if r["ok"] else "FAIL", r["worst_offset_mm"], [(s["item"], s["to"], s["ok"], s["max_moved_mm"], s["tilt_until_out"], s["back_in_mm"]) for s in r["steps"]])
+            print(r["target"], r["relocations"], "ok" if r["ok"] else "FAIL", r["worst_offset_mm"], [(s["item"], s["to"], s["ok"], s["max_moved_mm"], s["tilt_until_out"], s["back_in_mm"]) for s in r["steps"]], "strict", r["strict"], *r["reasons"])
         print(sum(r["ok"] for r in rows), "of", len(rows), "served; most relocations", max(r["relocations"] for r in rows))
+        print("strict:", {k: sum(r["strict"][k] for r in rows) for k in rows[0]["strict"]}, "of", len(rows), "CPU s", round(sum(r["cpu_s"] for r in rows)), NOTE)
