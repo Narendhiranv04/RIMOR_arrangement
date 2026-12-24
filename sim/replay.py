@@ -261,7 +261,7 @@ def draw(cells, rows, to):
         ax[1].annotate("", (b[1] + .5, b[0] + .62), (a[1] + .5, a[0] + .25), arrowprops=dict(arrowstyle="-|>", color="#f47230", lw=1.8, connectionstyle="arc3,rad=.12"))
         ax[1].text(b[1] + .5, b[0] + .3, str(k), ha="center", va="center", fontsize=9, color=ink)
     fig.tight_layout()
-    fig.savefig(to / "three_moves.png", dpi=170, bbox_inches="tight", pad_inches=0.15)
+    fig.savefig(to / f"{('zero', 'one', 'two', 'three')[hard['relocations']]}_moves.png", dpi=170, bbox_inches="tight", pad_inches=0.15)
 
 
 if __name__ == "__main__":
