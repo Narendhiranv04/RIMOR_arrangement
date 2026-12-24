@@ -15,7 +15,7 @@ For three mixed sets of 20 cylinders and boxes, layouts with a worst case of **3
 | All 20 items leave within 2 relocations | Executed, then replayed without a planner in a fresh simulator: 20 of 20 | Verified in simulation |
 | The layout can be loaded | All 20 loading paths executed in order | Verified, with each item starting in the hand |
 | No 20-item layout manages with 1 | Exhaustive search over all layouts | Grid limit |
-| At most 15 / 18 / 21 items leave within 0 / 1 / 2 relocations | Exhaustive search, repeated with generous rules and by a separate solver | Grid limit |
+| At most 15 / 18 / 21 items leave within 0 / 1 / 2 relocations | Exhaustive search under strict and generous rules. The reviewer's own solver confirms the first two | Grid limit |
 | 21 items within 2 | Two layouts pass on the grid at 5 mm, none at 8 mm. Execution of one stopped at two items without a plan | Unresolved |
 | Three mixed sets leave within 3 | Executed, replayed 20 of 20 and loaded, for each set | Verified in simulation |
 | Mixed sets within 2 | No layout found, no limit computed | Unresolved |
@@ -23,7 +23,7 @@ For three mixed sets of 20 cylinders and boxes, layouts with a worst case of **3
 
 ## Each item
 
-The saved paths were replayed from 10 random stockings per column. Offsets were drawn from the errors that loading left behind. *Before* uses the first path that worked. *Chosen* uses the path that served most of 4 separate practice stockings.
+The saved paths were replayed from 10 random stockings per column. Offsets were drawn from the errors that loading left behind. *Before* uses the first path that worked. *Chosen* uses the path that served most of 4 separate practice stockings. For item (0,4) no choice was made within the time limit, so it keeps its first path.
 
 | Item (row, column) | Relocations | Loaded once: before | chosen | Corrected: before | chosen |
 |---|---|---|---|---|---|
@@ -59,7 +59,7 @@ Every count is out of 10. From exact cell centres, and from both executed loadin
 | Complete stockings with all 20 served, loaded once | 0 of 10 | 2 of 10 |
 | Complete stockings with all 20 served, corrected | 0 of 10 | 8 of 10 |
 
-- **Planning again also helps.** On the three-move layout, replanning from the true positions served 86% against 74% for the saved paths, a gain of 12 points (3 to 21) over 5 stockings. It has not been tried on the two-move layout. Ten of its 100 requests were run again after a bug fix, described below. Three of those ten were then served without any relocation, so part of their gain comes from the rebuilt tables, not from the fix.
+- **Whether planning again helps is open.** On the three-move layout, replanning from the true positions first served 76%, against 74% for the saved paths. Ten of its 24 failures came from a bug described below. When those ten were run again all were served, which gives 86%. The other 90 requests were not run again with the same version, so the gain is not established.
 - **Practice and test errors come from the same 20 observed offsets,** with different random draws. Offsets spread evenly over a disc, which were never used for choosing, give the same picture:
 
 | Largest offset | 2 mm | 4 mm | 6 mm | 8 mm | 10 mm |
@@ -69,7 +69,7 @@ Every count is out of 10. From exact cell centres, and from both executed loadin
 
 Each entry is 5 stockings of 20 requests.
 
-- **Stricter checks are not all met.** With no contact at all allowed, 19 of 20 requests pass. Only 7 of 20 leave the shelf without part of the item swinging back over the edge on the way to the handoff pose, and 6 of 20 pass every strict check together.
+- **Stricter checks are not all met.** With no contact at all allowed, 19 of 20 requests pass. Only 7 of 20 leave the shelf without part of the item swinging back over the edge on the way to the handoff pose, and 6 of 20 pass every strict check together. Choosing paths made this swing slightly more common.
 
 ## One success and one failure
 
@@ -93,7 +93,7 @@ Three fixed sets of 20 items were used, each a mix of cylinders and boxes 60 to 
 
 ![A three-move request in mixed2](figures/replay_mixed2_r5c4.png)
 
-**Which cells are filled matters more than who stands where.** The comparison was fixed before searching: 100,000 evaluations for each of 5 seeds, on a model with six item classes. Entries are the best layout's items not served within 3 moves, and its mean.
+**The cells of the uniform two-move layout do not carry over; choosing cells and places together does.** The comparison was fixed before searching: 100,000 evaluations for each of 5 seeds, on a model with six item classes. Entries are the best layout's items not served within 3 moves, and its mean.
 
 | Method | mixed0 | mixed1 | mixed2 | Seeds serving every item |
 |---|---|---|---|---|
@@ -102,9 +102,11 @@ Three fixed sets of 20 items were used, each a mix of cylinders and boxes 60 to 
 | Cells and assignment together | **0, 0.95** | **0, 0.95** | **0, 1.00** | 10 of 15 |
 | Simple aisles, widest items first, then the same search | **0, 0.95** | 0, 1.05 | 0, 1.05 | 11 of 15 |
 
-- **A simple start is enough.** Starting from aisles or random cells works as well as starting from the 53 uniform two-move layouts. All three executed layouts come from such starts.
-- **The class model is optimistic about execution and pessimistic about layouts.** The best layout of each set, served completely in the model, served only 18, 18 and 19 of 20 in simulation. Rounding every item up to its class also hides good layouts: none of the 53 uniform layouts keeps two moves in it.
-- **The executed layouts were found by trying several.** Beyond the frozen comparison, layouts were executed one after another and dropped at the first miss: 4, 6 and 5 layouts for the three sets. One request in mixed2 needed the item carried further out before the final swing. These are existence results, not success rates.
+- **The cells set what is possible, the assignment decides whether it is reached.** Six of the other 52 uniform layouts can serve every item within 3 after reassignment, for all three sets. In a check on nine cell sets, the optimised mixed set did exactly as well as 20 thin, tall items on the same cells in 26 of 27 cases.
+- **A simple start is enough to reach 3.** Random starts served every item in 5 of 6 runs, uniform starts in 5 of 9, and aisles in 11 of 15. The lowest means in the third row all come from uniform starts. The executed layouts come from random starts and aisles.
+- **Nothing is set down in the back row** in this model. That may hide two-move plans.
+- **The class model is optimistic about execution and pessimistic about layouts.** The best layout of each set, served completely in the model, at first served only 18, 18 and 19 of 20 in simulation. Rounding every item up to its class also hides good layouts: none of the 53 uniform layouts keeps two moves in it.
+- **The executed layouts were found by trying several.** Counting the best one from the comparison, 4, 6 and 5 layouts were executed for the three sets, and dropped at the first miss. One mixed0 layout served 20 of 20 but then failed the replay with 0.51 mm of contact against a limit of 0.5. The executor's own limit was tightened to 0.4 mm, and that layout was given up. One request in mixed2 needed the item carried further out before the final swing. These are existence results, not success rates.
 - **A first class model was wrong.** It predicted two moves for all three sets, but checked item heights only at the cell. Its best layout for mixed0 served 14 of 20. It was replaced and everything was run again with the same seeds.
 - **Saved paths are fragile here.** After one loading, 10 to 14 of 20 requests still work. Path choice was not applied to mixed sets, and the five-pass correction did not work reliably for them.
 - **Seeds mixed100 to mixed119 are reserved** for a later test of how well this carries over. They have not been generated or looked at.
@@ -117,18 +119,19 @@ The supplied patch was checked against the old code first. Both of its bugs were
 |---|---|
 | An interrupted parking search was remembered as "impossible" (patch) | Could lose valid two-move plans |
 | The item count drifted when a removed item had no empty cell to return to (patch) | Could return a layout of the wrong size |
-| A blocking item was only considered if it could leave the shelf, although it only has to reach another cell | On the corridor model it missed 1,471 of 2,606 two-move plans. The 17,952 exclusions learned with it are discarded |
+| A blocking item was only considered if it could leave the shelf, although it only has to reach another cell | On the corridor model it missed 1,471 of 2,606 two-move plans. Exclusions learned with it are discarded |
 | The check that connects carrying to leaving was skipped without a message when its files were missing | The earlier three-move search ran without it. That layout's executions are unaffected |
 | Rounding dropped one column of the front strip | Lists of routes were rebuilt. No limit changed |
-| When a direct delivery failed in execution, no plan with relocations was tried | Ten replanning requests were given up too early. All ten were served when run again |
+| When a direct delivery failed in execution, no plan with relocations was tried | Ten replanning requests were given up too early |
 | The dense replay found items tilting more than 10° before they were out | Paths are now rejected for this |
 
 ## The search
 
 - **Routes first.** For every item and destination, all smallest sets of cells that must be empty were listed: 260 ways out and 12,556 between cells. Checking a layout then takes about 1 µs instead of 10 ms.
 - **Then every layout.** Removing an item never makes another request harder, so layouts are grown one item at a time and dropped as soon as one item fails. Of 7.3 billion 20-item layouts, 1,144 pass at two moves. The search visited 17.9 million partial layouts in about 5 minutes.
-- **Why the pruning is trusted.** The lists agree with the original tables on 6,000 random queries. The original scorer agrees on all 1,144 layouts and 400 random ones. On small cases the search matches brute force 720 times out of 720. A separate solver, written without seeing this one, gives the same limits.
-- **At 8 mm clearance** 53 layouts remain at 20 items and none at 21. The executed layout is one of these.
+- **Why the pruning is trusted.** The lists agree with the original tables on 6,000 random queries. The original scorer agrees on all 1,144 layouts and 400 random ones. On small cases the search matches brute force 720 times out of 720. The reviewer's solver, written separately, finds the same 83 layouts at 18 items with one move, none at 19 or 20, and none at 16 with no moves. An earlier separate check also matched at two moves, but its output was not saved.
+- **At 8 mm clearance** 53 layouts remain at 20 items and none at 21. The executed layout is one of these, and none of them has a lower mean than its 0.9.
+- **A lower mean exists on paper.** At 5 mm one layout reaches a mean of 0.7. In simulation it served 19 of 20 items, so it is not claimed.
 
 | Rules | Strict: used for planning | Generous: used for limits |
 |---|---|---|
@@ -137,7 +140,7 @@ The supplied patch was checked against the old code first. Both of its bugs were
 | Leaving | Must join a free path in front of the shelf | Any position in front |
 | Most items at 0 / 1 / 2 relocations | 15 / 18 / 21 | 15 / 18 / 21 |
 
-Both use level side grasps, 16 yaws, 2 heights, a fixed yaw while carrying and no reaching over items. Clearance changes the limits: at 0 mm they are 16 / 21 / 24.
+Both use level side grasps, 16 yaws, 2 heights, a fixed yaw while carrying, no reaching over items, the planner's joint limits of 3.1 rad, items set down only at cell centres, and loading as a plain sequence of insertions. Clearance matters: at 0 mm the generous rules allow a 20-item layout with one move.
 
 ## Weaknesses
 
@@ -146,10 +149,25 @@ Both use level side grasps, 16 yaws, 2 heights, a fixed yaw while carrying and n
 - **True positions.** Correction and path choice use exact positions from the simulator. A real system would have to measure them.
 - **Loading** starts with each item in the hand, and checks one item at a time.
 - **Samples.** Contact is checked at every simulation step and distances less often. Neither certifies the motion in between.
-- **Unexplained outliers.** Two of the failed replays end with items metres away. They look like simulator instabilities and are counted as failures.
+- **Unexplained outliers.** In 12 of the 1,800 replays an item is thrown more than a metre. These look like simulator instabilities and are counted as failures.
 - **Simulation only.** Friction, slip and the real gripper are not validated.
 
-REVIEW
+## Independent review
+
+One fresh reviewer recomputed the main results with its own code and tried to break them. **Every headline result held.** Its search gives the same relocation count for all 20 items, its solver confirms the limits at zero and one move, and five of the hardest requests, two of them mixed, passed its own replay monitor. It did not recheck the 21-item limit. Corrections made:
+
+- **Replanning.** The draft said replanning helps by 12 points. That rests on rerunning ten failures only, and is withdrawn.
+- **Path choice.** The draft did not say that no path could be chosen for item (0,4). Counted as unserved, the results would be 87% and 94% instead of 92% and 99%.
+- **Mixed sets.** The draft said that cells matter more than the assignment. The reviewer found six other cell sets that work after reassignment.
+- **Records.** Limits at 0 mm clearance were quoted without a saved record and are removed. Counts of trials and layouts are corrected.
+
+## Not run
+
+- The 21-item limit with the arm's full joint range. It was checked earlier only for zero and one move.
+- Sensitivity to the ceiling the arm must stay under.
+- Replanning on the two-move layout, and a full rerun of the replanning comparison.
+- Path choice for mixed sets, and the reserved seeds.
+- An execution of the two 21-item layouts to the end.
 
 ## Recommended next decision
 
@@ -165,9 +183,9 @@ REVIEW
 |---|---|---|
 | Route lists and exhaustive searches | 3 table sets, 15 / 18 / 21 items checked with strict and generous rules | 7 |
 | Two-move layouts in simulation | 4 layouts: two served 20 of 20, one 19, one with 21 items stopped at two without a plan | 6 |
-| Placement error, two moves | 6 plans for each request, 1,200 test replays | 6 |
-| Three-move control | 700 replays, 104 replanned requests | 6 |
-| Mixed inventories | 9 frozen layouts, 13 further ones, about 370 discarded trials | 17 |
+| Placement error, two moves | Up to 6 plans for each request, 1,800 test replays | 6 |
+| Three-move control | 800 replays with placement error, 104 replanned requests | 6 |
+| Mixed inventories | 9 layouts from the comparison, 12 further ones, about 650 failed trials | 17 |
 | Checks, review, interrupted runs | | 4 |
 
 About 46 of the 48 hours allowed, estimated from job times. At most 8 threads and 8 GB were used.
@@ -188,7 +206,7 @@ python -m sim.replay --layout results/two_moves_20.json --traces out/witness_tra
 python -m sim.replay --layout results/two_moves_20.json --traces out/witness_traces --tag e/ --load --front --passes 5 --out out/load5.jsonl
 python -m sim.robust draw --layout results/two_moves_20.json --loads out/load1.jsonl --n 4 --seed 11 --out out/train.json
 python -m sim.robust draw --layout results/two_moves_20.json --loads out/load1.jsonl out/load5.jsonl --n 10 --seed 1 --out out/test.json
-python -m sim.robust choose --layout results/two_moves_20.json --draws out/train.json --tables tab8 --margin 0.008 --moves 2 --tries 6 --limit 200 --tag c/ --out out/chosen.jsonl
+python -m sim.robust choose --layout results/two_moves_20.json --draws out/train.json --tables tab8 --margin 0.008 --moves 2 --tries 6 --limit 200 --traces out/witness_traces --keep e/ --tag c/ --out out/chosen.jsonl
 python -m sim.robust frozen --layout results/two_moves_20.json --draws out/test.json --traces out/chosen_traces --tag c/ --out out/after.jsonl
 python -m sim.robust report --layout results/two_moves_20.json --rows out/after.jsonl --out out/after.json
 ```

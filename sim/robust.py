@@ -20,6 +20,7 @@ import hashlib
 import json
 import math
 import os
+import shutil
 import time
 from multiprocessing import get_context
 from pathlib import Path
@@ -265,6 +266,7 @@ if __name__ == "__main__":
     ap.add_argument("--only", help="one target, as row,column")
     ap.add_argument("--traces", type=Path)
     ap.add_argument("--tag", default="")
+    ap.add_argument("--keep", default="", help="choose: tag of the paths in --traces that stay where no plan could be chosen")
     ap.add_argument("--tables")
     ap.add_argument("--margin", type=float, default=0.008)
     ap.add_argument("--moves", type=int, default=3)
@@ -315,6 +317,10 @@ if __name__ == "__main__":
         jobs = [(key_of(t), t, shelves, folder / f"{a.tag.replace('/', '_')}r{t[0]}c{t[1]}.npz", a.tries) for t in reversed(cells) if key_of(t) not in done and (not a.only or key_of(t) == a.only)]
         with get_context("spawn").Pool(min(a.workers, 8), start, (cells, a.tables, a.margin, a.moves, a.inventory, a.limit)) as pool, a.out.open("a") as f:
             for r in pool.imap_unordered(choose, jobs):
+                old = a.traces and a.traces / f"{a.keep.replace('/', '_')}r{r['target'][0]}c{r['target'][1]}.npz"
+                if r["plan"] is None and old and old.exists():                 # nothing chosen: the path of sim.witness stays, and the record says so
+                    shutil.copy(old, folder / f"{a.tag.replace('/', '_')}r{r['target'][0]}c{r['target'][1]}.npz")
+                    r["kept"] = True
                 f.write(json.dumps(r) + "\n"); f.flush()
                 print(r["key"], "plan", r["plan"], "served", r["served"], "of", r["of"], [(x["plan"], x.get("served"), x.get("tried_on"), x.get("exit"), x.get("why")) for x in r["plans"]], r["cpu_s"], "s", flush=True)
     else:
