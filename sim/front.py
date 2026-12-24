@@ -12,6 +12,7 @@ from pathlib import Path
 
 import numpy as np
 
+from . import identity
 from .arm import CELLS
 from .extract import Shelf
 from .reach import load
@@ -19,8 +20,10 @@ from .scenes import inventory
 
 
 def job(a):
-    k, folder, tries = a
-    R = load(folder, only=[k])
+    k, folder, tries, margin, made = a
+    if identity.kept(Path(folder) / f"front{k:02d}.npz", made):
+        return k, "kept"
+    R = load(folder, margin=margin, only=[k], flat=False)
     d, n = R.t[0], None
     where = np.searchsorted(d["first"], np.arange(d["first"][-1]), side="right") - 1
     front = np.flatnonzero(R.goal[where]).astype(np.int32)
@@ -55,7 +58,7 @@ def job(a):
             left = left[~c]
         res[name] = good
         res[name + "_regions"] = regions
-    np.savez(Path(folder) / f"front{k:02d}.npz", into=res["into"], outof=res["outof"])
+    identity.savez(Path(folder) / f"front{k:02d}.npz", made, into=res["into"], outof=res["outof"])
     return k, d["az"], str(d["level"]), res["into_regions"], res["outof_regions"]
 
 
@@ -63,8 +66,13 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--tables", required=True)
     ap.add_argument("--tries", type=int, default=6)
+    ap.add_argument("--threads", type=int, default=min(8, identity.CORES), help="processes, one thread each")
     a = ap.parse_args()
+    identity.threads(a.threads)
+    t, src = identity.read(a.tables)["table"], identity.source("front")
     os.nice(15)
-    with get_context("spawn").Pool(8) as pool:
-        for r in pool.imap_unordered(job, [(k, a.tables, a.tries) for k in range(32)]):
+    with get_context("spawn").Pool(min(a.threads, 32)) as pool:
+        for r in pool.imap_unordered(job, [(k, a.tables, a.tries, t["margin"], dict(source=src, table=t["files"][f"t{k:02d}.npz"], tries=a.tries))
+                                           for k in range(32)]):
             print(*r, flush=True)
+    identity.record(a.tables, "front")

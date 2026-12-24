@@ -12,6 +12,7 @@ from pathlib import Path
 
 import numpy as np
 
+from . import identity
 from .arm import AX, AY, CELLS, NPHI, P, STEP, library
 from .extract import FRONT, HALF_WIDTH, STRIP
 from .footprint import clearance
@@ -27,22 +28,30 @@ def bits(cells):
     return sum(BIT[k] for k in cells)
 
 
+def opening(relaxed=False):
+    """The front strip, and the nodes where a held item is inside the opening or in front of it."""
+    fit = (abs(GY) <= HALF_WIDTH + 1e-9 - R0 - (0 if relaxed else 0.015)) | (GX + R0 <= FRONT)
+    return (GX <= STRIP).ravel().astype(np.uint8), (fit & (GX <= 0.685 - R0 - 0.003)).ravel().astype(np.uint8)
+
+
 class Reach:
-    def __init__(self, folder, hands, margin=0.005, only=None, joined=False, relaxed=False):
+    def __init__(self, folder, hands, margin=0.005, only=None, joined=False, relaxed=False, flat=None):
         """hands: yaw -> distance function of the open hand (Shelf.solid).
         joined: end only at front nodes with a found joint-space move to the ready pose and handoff (sim.front). Without it
         every front node counts, which can only make more items accessible.
+        flat: True needs the grasp-height tables, False declines them, None does what the folder's manifest states. They play no
+        part with relaxed. Files that are missing, stale or made with other settings raise identity.Mismatch.
         relaxed: for limits that must hold however the hand gets in. An item leaves if one clear grasp, lifted, has a carry
         route to the front; no way in for the empty hand, no clear start at the grasp height, and the full opening width."""
+        m, flat = identity.check(folder, margin, only, joined, False if relaxed else flat)
+        self.flat, h = flat, m["table"]
         self.L, self.t, self.keep = library(), [], []
         self.L.flood.restype = C.c_int
-        self.goal = (GX <= STRIP).ravel().astype(np.uint8)
+        self.goal, self.carry_open = opening(relaxed)
         item = np.zeros(GX.size, np.uint64)
         for k, (x, y) in enumerate(XY):
             item |= np.where(np.hypot(GX - x, GY - y).ravel() < 2 * R0 + margin, np.uint64(BIT[k]), np.uint64(0))
         self.relaxed = relaxed
-        fit = (abs(GY) <= HALF_WIDTH + 1e-9 - R0 - (0 if relaxed else 0.015)) | (GX + R0 <= FRONT)
-        self.carry_open = (fit & (GX <= 0.685 - R0 - 0.003)).ravel().astype(np.uint8)
         for k in range(32) if only is None else only:
             d = self.table(Path(folder) / f"t{k:02d}.npz")
             d["k"], d["az"], d["carry"] = k, float(d["az"]), d["hand"] | item
@@ -50,15 +59,13 @@ class Reach:
             if not relaxed:
                 d["starts"] = [s[d["low"][s]] for s in d["starts"]]
             d["in"] = d["out"] = None                    # front nodes known to join the ready pose (in) or the handoff (out)
-            f = Path(folder) / f"front{k:02d}.npz"
-            if joined and f.exists():
-                w = np.load(f)
+            if joined:
+                w = np.load(Path(folder) / f"front{k:02d}.npz")
                 d["in"], d["out"] = w["into"].astype(np.uint8), w["outof"].astype(np.uint8)
             d["entry"] = [((clearance(GX, GY, d["az"], [(x, y, R0)], hands[d["az"]]) >= 0.001).ravel().astype(np.uint8)) for x, y in XY]
-            flat = Path(folder) / "flat" / f"t{k:02d}.npz"                       # the empty hand may also move at grasp height
             d["flat"] = None
-            if flat.exists() and not relaxed:
-                f = d["flat"] = self.table(flat)
+            if flat:                                                           # the empty hand may also move at grasp height
+                f = d["flat"] = self.table(Path(folder) / "flat" / f"t{k:02d}.npz")
                 assert all(np.all(np.diff(f["key"][f["first"][n]:f["first"][n + 1]]) > 0) for n in NODE)
                 f["entry"], f["in"] = d["entry"], None
                 f["same"] = []                                                 # the same arm configuration one lift lower, or -1
@@ -68,13 +75,16 @@ class Reach:
                     hit = (i < b - a) & (f["key"][a:b][np.minimum(i, b - a - 1)] == d["key"][s]) if b > a else np.zeros(len(s), bool)
                     f["same"].append(dict(zip(s[hit].tolist(), (a + i[hit]).tolist())))
             self.t.append(d)
+        # what the answers depend on besides code: files, settings, and the outlines worked out above
+        self.identity = dict({k: h[k] for k in identity.SETTINGS}, table=identity.digest(h), flat=identity.digest(m["flat"]) if flat else None,
+                             front=identity.digest(m["front"]) if joined else None, relaxed=relaxed,
+                             outline=identity.sha(self.goal, self.carry_open, *[a for d in self.t for a in (d["carry"], *d["entry"])]))
         self.moves = {}
         self.routes, self.blocks = [[] for _ in range(72)], [[] for _ in range(72)]
 
     def table(self, file):
         z = np.load(file)
-        d = {n: z[n] for n in z.files}
-        assert abs(d["step"] - STEP) < 1e-9 and d["nphi"] == NPHI
+        d = {n: z[n] for n in z.files if n != "made"}
         d["h"] = C.c_void_p(self.L.table(len(AX), len(AY), NPHI, P(d["first"], C.c_int32), P(d["key"], C.c_int32),
                                          P(d["q"], C.c_float), P(d["mask"], C.c_uint64)))
         return d

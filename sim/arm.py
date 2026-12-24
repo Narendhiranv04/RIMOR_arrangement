@@ -9,6 +9,7 @@ configuration stores the set of cells it cannot share with an item, and any layo
 """
 import argparse
 import ctypes as C
+import hashlib
 import os
 import subprocess
 from multiprocessing import get_context
@@ -17,8 +18,10 @@ from pathlib import Path
 import mujoco
 import numpy as np
 
+from . import identity
 from .extract import FRONT, HALF_WIDTH, STRIP, Shelf
 from .scenes import inventory
+from .source import teacher
 
 CELLS = [(r, c) for r in range(6) for c in range(6)]
 STEP = float(os.environ.get("ARM_MM", 7.5)) / 1000        # must divide the 75 mm pitch, so that cell centres are nodes
@@ -31,8 +34,9 @@ P = lambda a, t: a.ctypes.data_as(C.POINTER(t))
 def library():
     here = Path(__file__).parent / "native"
     root = Path(mujoco.__file__).parent
-    so = Path(os.environ.get("ARM_BUILD", here)) / "arm.so"
-    if not so.exists() or so.stat().st_mtime < (here / "arm.cc").stat().st_mtime:
+    tag = hashlib.sha256((here / "arm.cc").read_bytes() + mujoco.__version__.encode()).hexdigest()[:12]     # file times do not survive a copy
+    so = Path(os.environ.get("ARM_BUILD", here)) / f"arm-{tag}.so"
+    if not so.exists():
         lib = next(root.glob("libmujoco.so.*"))
         tmp = so.with_suffix(f".{os.getpid()}")
         subprocess.run(["g++", "-O3", "-march=native", "-std=c++17", "-shared", "-fPIC", f"-I{root / 'include'}", str(here / "arm.cc"),
@@ -149,9 +153,9 @@ ARM = None
 
 def build(job):
     global ARM
-    k, out, margin, hardware, flat = job
+    k, out, margin, hardware, flat, made = job
     f = Path(out) / f"t{k:02d}.npz"
-    if f.exists():
+    if identity.kept(f, made):
         return k, -1
     ARM = ARM or Arm(hardware=hardware)
     g = ARM.grasps[k]
@@ -171,22 +175,31 @@ def build(job):
         x, y = 0.2325 + 0.075 * r, 0.0375 + 0.075 * (c - 3)
         n = int(np.argmin(abs(AX - x))) * len(AY) + int(np.argmin(abs(AY - y)))
         low[first[n]:first[n + 1]] = np.isin(K[first[n]:first[n + 1]], ARM.pose(np.array([x, y, z - lift]), g["R"], margin=margin)[0])
-    np.savez(f, low=low, first=np.array(first, np.int32), key=K, q=np.concatenate(Q), mask=np.concatenate(M), hand=np.array(H, np.uint64),
-             az=g["azimuth_deg"], level=g["grasp_level"], margin=ARM.s.TS.OBJECT_MARGIN if margin is None else margin, step=STEP, nphi=NPHI, hardware=hardware)
+    identity.savez(f, made, low=low, first=np.array(first, np.int32), key=K, q=np.concatenate(Q), mask=np.concatenate(M), hand=np.array(H, np.uint64),
+             az=g["azimuth_deg"], level=g["grasp_level"], margin=margin, step=STEP, nphi=NPHI, hardware=hardware)
     return k, first[-1]
 
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", required=True)
-    ap.add_argument("--workers", type=int, default=8)
+    ap.add_argument("--threads", "--workers", type=int, default=min(8, identity.CORES), help="processes, one thread each")
     ap.add_argument("--margin", type=float)
     ap.add_argument("--hardware", action="store_true", help="the arm's own joint limits instead of the planner's")
     ap.add_argument("--flat", action="store_true", help="hand at grasp height, for the empty hand's way in and out; use DIR/flat")
     a = ap.parse_args()
-    Path(a.out).mkdir(parents=True, exist_ok=True)
+    identity.threads(a.threads)
+    out, kind = Path(a.out), "flat" if a.flat else "table"
+    if (out.name == "flat") != a.flat:
+        ap.error("--flat tables go to DIR/flat, and only they do")
+    margin = teacher()[1].OBJECT_MARGIN if a.margin is None else a.margin
+    made = dict(source=identity.source(kind), margin=margin, step=STEP, nphi=NPHI, hardware=a.hardware, flat=a.flat, item=identity.item())
+    if a.flat:                                                                 # they belong to the tables one level up
+        identity.compare({k: identity.read(out.parent)["table"][k] for k in identity.SETTINGS}, {k: made[k] for k in identity.SETTINGS}, str(out.parent))
+    out.mkdir(parents=True, exist_ok=True)
     library()
     os.nice(15)
-    with get_context("spawn").Pool(min(a.workers, 8)) as pool:
-        for k, n in pool.imap_unordered(build, [(k, a.out, a.margin, a.hardware, a.flat) for k in range(32)]):
+    with get_context("spawn").Pool(min(a.threads, 32)) as pool:
+        for k, n in pool.imap_unordered(build, [(k, a.out, margin, a.hardware, a.flat, made) for k in range(32)]):
             print(k, n, flush=True)
+    identity.record(out.parent if a.flat else out, kind)
