@@ -110,9 +110,11 @@ int least(Model* m, int t, B s, int k, B* need) { int u = -1; return within(*m, 
 B stuck_set(Model* m, B s) { return stuck(*m, s); }
 
 // All layouts of n items (kept up to cap; cap reached = stop). stats: nodes, tests, found, largest seen, finished pieces, pieces.
-// `pieces` lists the pieces still to do (bit masks: cells in, then cells still allowed), so that a run can be resumed.
-int search(Model* m, int k, int n, const int* order, int load, int threads, int cap, double seconds, int depth, const uint8_t* skip,
+// The work is split into pieces, fixed by the model, n, order and depth. skip: pieces finished in an earlier run. finished: room for `room` flags.
+// Returns 1 if every piece is finished, 0 if stopped, below 0 if the arguments do not fit.
+int search(Model* m, int k, int n, const int* order, int load, int threads, int cap, double seconds, int depth, int room, const uint8_t* skip,
            uint8_t* finished, int64_t* stats, B* layouts) {
+  if (n < 1 || depth >= n) return -1;                 // a piece may hold at most n - 1 items
   Search q{*m, k, n, order, cap, load != 0};
   std::vector<Search::State> pieces, next;
   Search::State a{}; a.cand = ALL;
@@ -134,6 +136,7 @@ int search(Model* m, int k, int n, const int* order, int load, int threads, int 
       }
     }
     pieces.swap(next);
+    if ((int)pieces.size() > room) return -2;
   }
   std::atomic<size_t> at{0}; std::atomic<int64_t> done{0};
   auto t0 = time(nullptr);

@@ -4,7 +4,8 @@
   python -m sim.exact --routes routes5.json --moves 2 --items 20 --keep 1 --out one.json     (stop at the first)
 
 "none" means that no layout of that many identical items exists under the rules of the route lists, on their grid.
-"stopped" means undecided. Moved items are set down in empty cells and stay there; vacated cells can be used again and an item
+"stopped" means undecided;
+the same command goes on where it stopped. Moved items are set down in empty cells and stay there; vacated cells can be used again and an item
 can move twice. The search checks single layouts against a plain reference in checks/test_exact.py.
 """
 import argparse
@@ -59,14 +60,32 @@ class Moves:
         return sorted(range(36), key=lambda k: -need[k])
 
     def search(self, moves, items, load=True, threads=8, keep=1000, seconds=3600, depth=3, skip=None, order=None):
+        if keep < 1:
+            raise ValueError("keep at least one layout")
         order = np.array(self.order() if order is None else order, np.int32)
         done, stats, out = np.zeros(200000, np.uint8), np.zeros(6, np.int64), np.zeros(max(keep, 1), np.uint64)
         t0 = time.time()
-        whole = self.L.search(self.m, moves, items, P(order, C.c_int32), int(load), threads, keep, C.c_double(seconds), depth,
+        depth = min(depth, items - 1)
+        whole = self.L.search(self.m, moves, items, P(order, C.c_int32), int(load), threads, keep, C.c_double(seconds), depth, len(done),
                               None if skip is None else P(skip, C.c_uint8), P(done, C.c_uint8), P(stats, C.c_int64), P(out, C.c_uint64))
+        if whole < 0:
+            raise ValueError("no items to place" if whole == -1 else "too many pieces; use a smaller depth")
         r = dict(zip(("nodes", "tests", "found", "largest", "pieces_done", "pieces"), map(int, stats)))
-        r["status"] = "stopped" if not whole else "none" if not r["found"] else "all"
+        r["status"] = "stopped" if not whole else "all" if r["found"] else "none"
         return dict(r, seconds=round(time.time() - t0, 1), layouts=[int(x) for x in out[:min(keep, r["found"])]]), done[:r["pieces"]]
+
+
+def joint(r, before):
+    """A run together with the stopped run it continued. A layout is only ever dropped in a piece that is then done again."""
+    if not before:
+        return r
+    r = dict(r, layouts=sorted({*r["layouts"], *before["layouts"]}), largest=max(r["largest"], before["largest"]))
+    for k in ("nodes", "tests", "seconds"):
+        r[k] += before[k]
+    r["found"] = len(r["layouts"])
+    if r["status"] != "stopped":
+        r["status"] = "all" if r["layouts"] else "none"
+    return r
 
 
 if __name__ == "__main__":
@@ -87,24 +106,21 @@ if __name__ == "__main__":
     here = Path(__file__).parent
     setup = dict(routes=sha(text.encode()), rules={k: d[k] for k in ("tables", "margin", "relaxed")}, moves=a.moves, items=a.items, loadable=not a.any, depth=a.depth,
                  source=sha((here / "native" / "moves.cc").read_bytes() + (here / "exact.py").read_bytes()))
-    M, state = Moves(d["routes"]), Path(a.out + ".done.npy")
-    skip, before = None, None
-    if state.exists():                                                         # finished pieces of a stopped run
-        before = json.loads(Path(a.out).read_text())
+    M, out, skip, before = Moves(d["routes"]), Path(a.out), None, None
+    if out.exists():                                                           # go on with the unfinished pieces of a stopped run
+        before = json.loads(out.read_text())
         if before["setup"] != setup:
             raise SystemExit("the saved run has another setup: " + str({k: (before["setup"].get(k), v) for k, v in setup.items() if before["setup"].get(k) != v}))
-        skip = np.load(state)
+        if before["status"] != "stopped":
+            raise SystemExit(f"{out} holds a finished result; choose another --out")
+        skip = np.zeros(before["pieces"], np.uint8)
+        skip[before["finished"]] = 1
     r, done = M.search(a.moves, a.items, not a.any, a.threads, a.keep, a.seconds, a.depth, skip)
-    if before:
-        for k in ("nodes", "tests", "found", "seconds"):
-            r[k] += before[k]
-        r["largest"], r["layouts"] = max(r["largest"], before["largest"]), sorted({*r["layouts"], *before["layouts"]})
-        r["status"] = "none" if r["status"] != "stopped" and not r["layouts"] else r["status"]
-        if r["layouts"] and r["status"] == "none":
-            r["status"] = "all"
-    np.save(state, done)
-    Path(a.out).write_text(json.dumps(dict(r, setup=setup)))
-    print({k: v for k, v in r.items() if k != "layouts"})
+    r = dict(joint(r, before), finished=np.flatnonzero(done).tolist(), setup=setup)
+    tmp = out.with_suffix(f".{os.getpid()}.tmp")                               # results and progress in one file, complete or not at all
+    tmp.write_text(json.dumps(r))
+    tmp.replace(out)
+    print({k: v for k, v in r.items() if k not in ("layouts", "finished", "setup")})
     for s in r["layouts"][:5]:
         n = [M.least(t, s, a.moves) for t in cells_of(s)]
         print([CELLS[t] for t in cells_of(s)], "relocations", [n.count(k) for k in range(a.moves + 1)], "mean", sum(n) / len(n))

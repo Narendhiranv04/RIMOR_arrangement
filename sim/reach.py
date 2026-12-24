@@ -31,7 +31,7 @@ def bits(cells):
 def opening(relaxed=False):
     """The front strip, and the nodes where a held item is inside the opening or in front of it."""
     fit = (abs(GY) <= HALF_WIDTH + 1e-9 - R0 - (0 if relaxed else 0.015)) | (GX + R0 <= FRONT)
-    return (GX <= STRIP).ravel().astype(np.uint8), (fit & (GX <= 0.685 - R0 - 0.003)).ravel().astype(np.uint8)
+    return (GX <= STRIP + 1e-9).ravel().astype(np.uint8), (fit & (GX <= 0.685 - R0 - 0.003)).ravel().astype(np.uint8)
 
 
 class Reach:

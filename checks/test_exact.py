@@ -10,7 +10,7 @@ from pathlib import Path
 from types import ModuleType
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from sim.exact import Moves, bits, cells_of  # noqa: E402
+from sim.exact import Moves, bits, cells_of, joint  # noqa: E402
 
 if "sim.reach" not in sys.modules:                       # sim.routes needs only these names from it
     fake = ModuleType("sim.reach")
@@ -80,6 +80,27 @@ def main():
                 assert set(r["layouts"]) == want and r["found"] == len(want) and r["status"] == ("all" if want else "none"), (k, items, len(want), r)
                 total += len(want)
     print("PASS 720 exhaustive searches,", total, "layouts, equal to enumeration")
+    # 2b. stopping at the layout limit and going on, again and again, gives the same list; impossible arguments are refused
+    stops = 0
+    for i in range(60):
+        n, G = 9, geometry(rnd, 9, 2)
+        M = Moves([(a, b, us) for (a, b), us in G.items()])
+        want, before, skip = set(M.search(1, 4, keep=100000)[0]["layouts"]), None, None
+        for keep in range(1, 2000):
+            r, done = M.search(1, 4, threads=2, depth=2, keep=keep, skip=skip)
+            before, skip = joint(r, before), done
+            if before["status"] != "stopped":
+                break
+            stops += 1
+        assert set(before["layouts"]) == want and before["status"] == ("all" if want else "none")
+        assert all(s.bit_count() == 2 for s in M.search(2, 2, depth=5)[0]["layouts"])
+    for bad in (dict(items=0), dict(items=4, keep=0)):
+        try:
+            M.search(1, **bad)
+            raise AssertionError("accepted")
+        except ValueError:
+            pass
+    print("PASS 60 searches interrupted", stops, "times")
     # 3. the route lists: complete and smallest, for hidden random monotone questions
     for _ in range(3000):
         n = rnd.randint(1, 10)

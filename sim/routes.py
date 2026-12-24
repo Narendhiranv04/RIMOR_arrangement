@@ -10,7 +10,8 @@ spoils every known route; if the move still works, there is another route, which
 be filled; if all such sets block the move, the list is complete. A layout can then be judged with bit operations only.
 
 Relaxed rules: the item is gripped by any clear grasp and lifted, and carried at a fixed yaw to the front or above an empty cell.
-The hand needs no way in or out.
+The hand needs no way in or out. On the grid this allows everything sim.witness may plan. It is no bound on continuous motion:
+half a grid diagonal is about as long as the clearance, so a real path can pass between grid poses that are all blocked.
 """
 import argparse
 import ctypes as C
