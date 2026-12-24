@@ -22,6 +22,10 @@ ALL = range(36)
 cells_of = lambda s: [k for k in ALL if s >> k & 1]
 
 
+class ParkingLimit(Exception):
+    """A finite search stopped before exhausting the requested depth."""
+
+
 class Judge:
     def __init__(self, tables, margin, moves, shift=False, joined=False, real=False, relaxed=False):
         """shift: a moved item needs an empty cell to go to, not the front (the exact need, for lower bounds).
@@ -29,7 +33,6 @@ class Judge:
         relaxed: for limits. A moved item only has to be gripped and lifted, and is then gone. See Reach."""
         self.R, self.moves, self.shift, self.memo = load(tables, margin=margin, joined=joined, relaxed=relaxed), moves, shift, {}
         self.real = real
-        self.budget = float("inf")
 
     def ok(self, t, s, k=None):
         """Can the item at t be served within k moves when the cells in s (t included) are occupied?"""
@@ -52,40 +55,53 @@ class Judge:
         return self.ok(t, s) and (not self.real or self.least(t, s) is not None)
 
     def movable(self, o, s):
-        """shift: some empty cell can take the item, with the hand getting out again. Otherwise: the item can leave."""
+        """shift: some empty cell can take the item, with the hand getting out again. Otherwise a test that is faster and
+        never stricter: the item can leave or reach another empty cell. "Can leave" alone would lose valid plans."""
         if self.R.relaxed:
             if (key := ("held", o, s)) not in self.memo:
                 self.memo[key] = self.R.held(o, s)
             return self.memo[key]
         if not self.shift:
-            return self.R.direct(o, s)[0]
+            return self.R.direct(o, s, True)[0]
         return any(self.R.parks(o, c, s & ~BIT[o]) for c in ALL if not s >> c & 1)
 
-    def sequences(self, s, t, k):
+    def sequences(self, s, t, k, spend=None):
         """Relocation lists [(cell, new cell), ...] of length <= k after which the item at t can leave, with every
         moved item set down on the shelf by a hand that can get out again."""
         d = self.R.direct
         if d(t, s)[0]:
             yield []
             return
-        if not k or self.budget <= 0:
+        if not k:
             return
         for o in cells_of(s & ~BIT[t]):
             rest = s & ~BIT[o]
             if not d(o, s, True)[0] or not self.ok(t, rest, k - 1):
                 continue
             for c in [c for c in ALL if not s >> c & 1]:
-                self.budget -= 1
+                if spend is not None:
+                    spend()
                 if self.ok(t, rest | BIT[c], k - 1) and self.R.parks(o, c, rest):
-                    for more in self.sequences(rest | BIT[c], t, k - 1):
+                    for more in self.sequences(rest | BIT[c], t, k - 1, spend):
                         yield [(CELLS[o], CELLS[c])] + more
 
     def least(self, t, s, budget=float("inf")):
-        """Fewest relocations found with real parking, up to the allowed number, else None. budget: placements to try."""
+        """Return a depth or None within this search model. Raise ParkingLimit on truncation."""
+        def spend():
+            nonlocal budget
+            if budget <= 0:
+                raise ParkingLimit
+            budget -= 1
+
         key = "least", t, s, self.moves
         if key not in self.memo:
-            self.budget = budget
-            self.memo[key] = next((k for k in range(self.moves + 1) if next(self.sequences(s, t, k), None) is not None), None)
+            # An interrupted search unwinds before either a miss or a depth is cached.
+            for k in range(self.moves + 1):
+                if next(self.sequences(s, t, k, spend), None) is not None:
+                    self.memo[key] = k
+                    break
+            else:
+                self.memo[key] = None
         return self.memo[key]
 
     def cut(self, t, s, rng):

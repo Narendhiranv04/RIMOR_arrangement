@@ -11,35 +11,58 @@ import os
 import random
 import time
 
-from .onemove import Judge, cells_of
+from .onemove import Judge, ParkingLimit, cells_of
 from .reach import BIT, CELLS, bits
 
 
 def search(judge, items, moves, seed, seconds, climb=None, start=None, log=print):
     rnd, t0 = random.Random(seed), time.time()
 
-    def failing(s, k, cap=99):
-        """Items not served within k relocations. The test without parking goes first because it is much faster."""
-        judge.moves, bad = k, [t for t in cells_of(s) if not judge.ok(t, s, k)]
+    def check(s):
+        if s < 0 or s >> 36 or s.bit_count() != items:
+            raise ValueError("layout must have the requested count of distinct cells")
+
+    def failing(s, k, cap=99, budget=250):
+        """Heuristic score counts unresolved targets too. Final checks use no placement cap."""
+        check(s)
+        judge.moves = k
+        bad = [t for t in cells_of(s) if not judge.ok(t, s, k)]
         for t in cells_of(s):
             if len(bad) > cap:
                 break
-            if t not in bad and judge.least(t, s, 250) is None:
+            if t in bad:
+                continue
+            try:
+                if judge.least(t, s, budget) is None:
+                    bad.append(t)
+            except ParkingLimit:
+                if budget == float("inf"):
+                    raise
                 bad.append(t)
         return bad
-    s = bits(start or rnd.sample(range(36), items))
+
+    if not 1 <= items <= 36:
+        raise ValueError("expected 1 to 36 items")
+    initial = list(start) if start is not None else rnd.sample(range(36), items)
+    if len(initial) != items or len(set(initial)) != items or any(k not in range(36) for k in initial):
+        raise ValueError("invalid initial layout")
+    s = bits(initial)
     low = max(moves - 1, 0) if climb is None else climb                        # climb on the easier count, then test K
     bad, tried, best = failing(s, low), set(), 99
     while time.time() - t0 < seconds:
         if len(bad) <= 4 and s not in tried and not judge.stuck(s)[0]:
             tried.add(s)
-            if not failing(s, moves, 0):
+            if not failing(s, moves, 0, budget=float("inf")):
+                check(s)
                 least = {f"{r},{c}": judge.least(CELLS.index((r, c)), s) for r, c in (CELLS[t] for t in cells_of(s))}
                 return dict(moves=max(least.values()), layout=[CELLS[t] for t in cells_of(s)], least=least,
                             mean=sum(least.values()) / items, unload=[CELLS[t] for t in judge.stuck(s)[1]])
+        if items == 36:
+            break
         z = s
         for _ in range(1 if rnd.random() < 0.75 else 2):
-            a = rnd.choice(bad if bad and rnd.random() < 0.35 else cells_of(z))
+            active = [t for t in bad if z & BIT[t]]
+            a = rnd.choice(active if active and rnd.random() < 0.35 else cells_of(z))
             z = z & ~BIT[a] | BIT[rnd.choice([k for k in range(36) if not z >> k & 1])]
         new = failing(z, low, len(bad) + 2)
         if len(new) <= len(bad) or rnd.random() < math.exp((len(bad) - len(new)) / 0.5):
