@@ -1,5 +1,7 @@
 # How many relocations do 20 items need on the xArm7?
 
+> **Superseded by [two_moves_review.md](two_moves_review.md).** Two relocations are enough. The two-move searches below used a filter that discarded valid plans, so their failures say nothing. The three-move layout and its executions stand. The commands below are the old ones: `sim.swap` now needs `--flat` or `--no-flat`, and an old seed may now give another layout.
+
 **Two or three.** For 20 identical cylinders on the 6 × 6 shelf, a layout that serves every item within **3** relocations was found, loaded and executed in simulation. No layout manages with **1**. Whether 2 is enough is open.
 
 This replaces two statements in [xarm_review.md](xarm_review.md): at most **15** items, not 19, can all leave without a relocation, and its recommended target of one move at 20 items cannot be met.

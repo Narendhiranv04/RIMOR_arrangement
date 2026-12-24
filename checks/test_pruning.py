@@ -19,7 +19,7 @@ reach.BIT = BIT = [1 << i for i in range(36)]
 reach.bits = lambda cells: sum(BIT[k] for k in cells)
 reach.load = lambda *a, **k: TOY
 sys.modules["sim.reach"] = reach
-from sim.onemove import Judge, cells_of  # noqa: E402
+from sim.onemove import Judge, actions, cells_of, known_bad, spread  # noqa: E402
 
 N, TOY = 6, None
 
@@ -74,6 +74,36 @@ def run(movable=None):
     return seen
 
 
+def lists(toy, t, s, k):
+    """Every list of exactly k relocations after which the item at t can leave."""
+    if not k:
+        return {()} if toy.way(t, N, s & ~BIT[t]) else set()
+    C = reach.CELLS
+    return {((C[a], C[b]), *rest) for a in cells_of(s) if a != t for b in range(N) if not s >> b & 1 and toy.way(a, b, s & ~BIT[a])
+            for rest in lists(toy, t, s & ~BIT[a] | BIT[b], k - 1)}
+
+
+def retries():
+    """When a direct delivery fails in execution, every longer plan must still be offered and tried."""
+    global TOY
+    n = 0
+    for seed in range(60):
+        TOY = Toy(random.Random(seed))
+        j = Judge(None, 0.005, 2)
+        for c in itertools.combinations(range(N), 4):
+            s = reach.bits(c)
+            for t in c:
+                for k in range(3):
+                    got = [tuple(map(tuple, q)) for q in j.sequences(s, t, k, exact=True)]
+                    assert len(got) == len(set(got)) and set(got) == lists(TOY, t, s, k), (seed, c, t, k)
+                    assert sorted(spread(got, reach.CELLS[t])) == sorted(got)
+                    n += len(got)
+    t, a, b = (0, 0), ((0, 1), (0, 2)), ((0, 3), (0, 4))
+    assert known_bad((), t, [actions((), t)]) and not known_bad((a,), t, [actions((), t)])
+    assert known_bad((a, b), t, [actions((a,), t)[:1]]) and not known_bad((a, b), t, [actions((a,), t)])
+    return n
+
+
 if __name__ == "__main__":
     good, free = run(), run(lambda j, o, s: True)                              # the filter in use, and no filter
     old = run(lambda j, o, s: j.R.direct(o, s)[0])                             # before: only items that can leave may be moved
@@ -81,3 +111,4 @@ if __name__ == "__main__":
     missed = sum(n for (a, b), n in old.items() if a != b)
     assert missed, "the toy no longer shows the fault"
     print(f"PASS {sum(good.values())} queries equal the reference; the earlier filter misses {missed} of {good[2, 2]} two-move answers")
+    print(f"PASS {retries()} longer plans offered after a direct delivery fails, the same as the reference")

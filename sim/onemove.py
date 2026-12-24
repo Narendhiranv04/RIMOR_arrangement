@@ -15,7 +15,9 @@ a hang from outside, and read exit code 124 or 137 as UNKNOWN too:
 """
 import argparse
 import json
+import math
 import os
+import random
 import sys
 import time
 from multiprocessing import TimeoutError, get_context
@@ -35,6 +37,25 @@ class ParkingLimit(Exception):
 
 class OutOfTime(Exception):
     """The deadline passed. The question is UNKNOWN: nothing is cached and no cut may follow."""
+
+
+def actions(moves, target):
+    """Everything a request does, the delivery included: a delivery that fails says nothing about relocating first."""
+    return (*moves, (target, None))
+
+
+def known_bad(moves, target, dead):
+    return any(actions(moves, target)[:len(x)] == x for x in dead)
+
+
+def spread(seqs, target):
+    """Items near the target first, a different item each time, places in a fixed random order."""
+    rnd, by = random.Random(str(target)), {}
+    for q in seqs:
+        by.setdefault(tuple(m[0] for m in q), []).append(q)
+    far = lambda items: sum(math.dist(c, target) for c in items)
+    rows = [rnd.sample(by[i], len(by[i])) for i in sorted(by, key=far)]
+    return [r[n] for n in range(max(map(len, rows), default=0)) for r in rows if n < len(r)]
 
 
 class Judge:
@@ -87,16 +108,18 @@ class Judge:
             return self.R.direct(o, s, True)[0]
         return any(self.tick() or self.R.parks(o, c, s & ~BIT[o]) for c in ALL if not s >> c & 1)
 
-    def sequences(self, s, t, k, spend=None):
+    def sequences(self, s, t, k, spend=None, exact=False):
         """Relocation lists [(cell, new cell), ...] of length <= k after which the item at t can leave, with every
-        moved item set down on the shelf by a hand that can get out again."""
+        moved item set down on the shelf by a hand that can get out again. No list is longer than it has to be, unless
+        exact: then all lists of length k, for a request whose shorter plans failed when they were executed."""
         d = self.R.direct
-        if d(t, s)[0]:
+        if (not exact or not k) and d(t, s)[0]:
             yield []
             return
         if not k:
             return
-        for o in cells_of(s & ~BIT[t]):
+        near = (lambda c: math.dist(CELLS[c], CELLS[t])) if exact else None
+        for o in sorted(cells_of(s & ~BIT[t]), key=near):
             self.tick()
             rest = s & ~BIT[o]
             if not d(o, s, True)[0] or not self.ok(t, rest, k - 1):
@@ -106,7 +129,7 @@ class Judge:
                 if spend is not None:
                     spend()
                 if self.ok(t, rest | BIT[c], k - 1) and self.R.parks(o, c, rest):
-                    for more in self.sequences(rest | BIT[c], t, k - 1, spend):
+                    for more in self.sequences(rest | BIT[c], t, k - 1, spend, exact):
                         yield [(CELLS[o], CELLS[c])] + more
 
     def least(self, t, s, budget=float("inf")):

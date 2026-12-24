@@ -83,3 +83,14 @@ At most 8 worker processes at low priority. Other jobs on the host take preceden
 - **Witness.** Relocations are real: the item is set down in an empty cell and the hand gets out. Items stay where the previous step left them. A delivered item is carried upright until all of it is outside, then moved to the handoff pose.
 - **Contact.** A run fails if the arm or a carried item presses more than 0.5 mm into the shelf or another item. Added after the review. All runs verified in the earlier phase also meet it.
 - **Loading** is checked by executing the unloading paths in reverse, one item at a time, with the item starting in the hand.
+
+## Changes for the two-move phase
+
+- **Search repair.** An interrupted parking search is no longer remembered as impossible, the item count is kept, and a blocking item only has to reach another cell, not leave the shelf. Earlier two-move searches and the exclusions learned from them are discarded.
+- **Exhaustive search.** Route lists replace the search over cuts. Limits are reported for the grid only, under strict and generous rules.
+- **Tables carry their origin.** Each folder records the model, clearance and joint limits it was built with. A mismatch, or a missing front file, now stops the run.
+- **Tilt.** A path is rejected if the target tilts more than 10 degrees before all of it is outside.
+- **Loading paths** are chosen by executing them, like the request paths.
+- **Placement error.** Saved paths are tested on shelves whose offsets are drawn from those seen after loading. Whole shelves, not requests, are the independent unit. Paths may be chosen on practice shelves with one seed and are judged on shelves with another.
+- **Failed deliveries.** If a direct delivery fails when executed, plans with relocations are tried next. The executor used to give up. It also accepts at most 0.4 mm of contact now, because the replay allows 0.5 mm and measures slightly differently.
+- **Mixed inventories.** Item classes: three widths and two heights, rounded up. Four ways to choose a layout are compared with the same number of evaluations, fixed before searching. Seeds mixed100 to mixed119 are reserved and have not been generated.

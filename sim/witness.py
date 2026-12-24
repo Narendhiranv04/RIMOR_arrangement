@@ -17,13 +17,19 @@ from pathlib import Path
 import mujoco
 import numpy as np
 
+from . import identity
 from .arm import CELLS, NPHI, Arm
 from .extract import FRONT, Monitor, Shelf, records
-from .onemove import Judge, cells_of
+from .onemove import Judge, actions, cells_of, known_bad, spread
 from .reach import AX, AY, BIT, GX, bits
 
 
+TOUCH = 0.4                       # mm: accepted contact with the shelf or another item; sim.replay allows 0.5 and measures slightly differently
+
+
 class Bench:
+    mixed = False                                               # the tables are for the reference cylinder only; see sim.mixed
+
     def __init__(self, folder, margin, moves, placed=None, inventory="nominal", limit=None):
         """limit: CPU seconds for one request. Running out is reported as such and says nothing about feasibility."""
         self.arm, self.last, self.placed, self.inventory = Arm(), None, placed or {}, inventory
@@ -36,6 +42,8 @@ class Bench:
 
     def shelf(self, cells):
         objs = records(self.inventory, len(cells))
+        if not self.mixed and any([o["shape"], o["size"], o["height"]] != identity.item() for o in objs):
+            raise identity.Mismatch("these tables are for the reference cylinder; use sim.mixed for other items")
         s = Shelf(objs, {o["id"]: c for o, c in zip(objs, cells)}, carry="mesh")
         for k, c in enumerate(cells):                                          # start from where loading left the items
             if c in self.placed:
@@ -296,10 +304,10 @@ class Bench:
             for p in self.first(self.plan(s, name, src, others, goal=dst), tries):
                 watch = Monitor(s, name, home, gaps=False)
                 r = s.execute(name, p, monitor=watch)
-                good = bool(r["verified"]) and watch.tilt < 10 if dst is None else (       # the same tilt limit as sim.replay
+                light = max(r["touch"].values(), default=0) <= TOUCH
+                good = light and bool(r["verified"]) and watch.tilt < 10 if dst is None else light and (       # the same tilt limit as sim.replay
                     (e.cell_of(name) or ())[:2] == tuple(dst) and r["max_moved_mm"] <= 4
-                    and not r["aperture_violations"] and max(r["touch"].values(), default=0) <= 0.5
-                    and abs(float(e.obj_pos(name)[2]) - e.table_z - s.objs[name]["height"] / 2) < 0.003
+                    and not r["aperture_violations"] and abs(float(e.obj_pos(name)[2]) - e.table_z - s.objs[name]["height"] / 2) < 0.003
                     and bool(np.max(np.abs(e.q_now() - s.q_ref)) < 0.05))
                 off = None if dst is None else round(1000 * float(np.linalg.norm(e.obj_pos(name)[:2] - e.cell_xy(dst))), 1)
                 rec["runs"].append(dict(item=src, to=dst, az=p["az"], level=p["level"], ok=good, off_mm=off, tilt_until_out=round(watch.tilt, 1), **r))
@@ -334,7 +342,7 @@ class Bench:
             r = s.execute(name, dict(plan=p["plan"][:-1]), monitor=watch)      # loading starts upright at the front, not at the handoff pose
             moved = max([1000 * float(np.linalg.norm(e.obj_pos(q) - home[q])) for q in inside], default=0)
             ok = r["held"] and not r["aperture_violations"] and moved <= 4 \
-                and max(r["touch"].values(), default=0) <= 0.5 and watch.tilt < 10
+                and max(r["touch"].values(), default=0) <= TOUCH and watch.tilt < 10
             runs.append(dict(az=p["az"], level=p["level"], ok=bool(ok), slip_mm=r["slip_mm"], tilt=round(watch.tilt, 1), moved_mm=round(moved, 1), touch=r["touch"]))
             if ok:
                 return dict(cell=c, ok=True, trials=runs), [p["plan"]]
@@ -372,14 +380,17 @@ def job(j):
         for k in range(moves + 1):                                             # fewest relocations first
             n = 0
             # with a time limit, that decides: 400 sequences may all start with one move that is already known to fail
-            seqs = B.first(B.judge.sequences(s, t, k), 400 if B.limit == float("inf") else 100_000)
+            again = bool(tried)                                                # shorter plans exist but failed when executed
+            seqs = B.first(B.judge.sequences(s, t, k, exact=again), 400 if B.limit == float("inf") else 100_000)
+            if again:
+                seqs = spread([q for q in B.first(seqs, 5000) if len(q) == k], target)
             if B.mix is not None:
                 seqs = [q for q in B.first(seqs, 2000) if len(q) == k]
                 seqs = [seqs[i] for i in B.mix.permutation(len(seqs))]
             for seq in seqs:
                 if B.late():
                     break
-                if len(seq) != k or any(seq[:len(x)] == x for x in dead):      # the same start fails the same way
+                if len(seq) != k or known_bad(seq, target, dead):              # the same start fails the same way
                     continue
                 if n == 12:
                     break
@@ -387,7 +398,7 @@ def job(j):
                 rec = B.serve(cells, target, seq)
                 if rec["ok"]:
                     return dict({x: v for x, v in rec.items() if x != "steps"}, key=key, tried=tried, seconds=round(time.time() - t0)), rec["steps"]
-                dead.append(seq[:sum(x["ok"] for x in rec["runs"]) + 1])
+                dead.append(actions(seq, target)[:sum(x["ok"] for x in rec["runs"]) + 1])
                 tried.append((seq, rec["why"], [(x["ok"], x["slip_mm"], x["max_moved_mm"], x["aperture_violations"]) for x in rec["runs"]]))
         return dict(key=key, target=target, ok=False, tried=tried, time_limit=B.late(), seconds=round(time.time() - t0)), None
     except Exception:
