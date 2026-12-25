@@ -45,12 +45,28 @@ class Rig:
         self.s.e.model.geom_friction[:] = self.friction
         self.s.e.model.geom_friction[:, 0] *= factor
 
-    def load(self, order, paths, seed, shift=None):
+    def square(self, paths):
+        """cell -> turn (rad) that puts a box with its flat sides against the fingers. Held across its corners, as the archived loading does
+        when the hand comes in at an angle, a box slowly turns until its sides are flat, moves by up to 2 cm, or drops."""
+        import mujoco
+        e, out = self.s.e, {}
+        for k, c in enumerate(self.cells):
+            if self.s.objs[f"i{k:02d}"]["shape"] == "box":
+                d = mujoco.MjData(e.model)
+                d.qpos[e.qadr] = dict(paths[c])["reach"][-1]
+                mujoco.mj_kinematics(e.model, d)
+                R = d.site_xmat[e.site_id].reshape(3, 3)
+                out[c] = float((np.arctan2(R[1, 2], R[0, 2]) + np.pi / 4) % (np.pi / 2) - np.pi / 4)
+        return out
+
+    def load(self, order, paths, seed, shift=None, square=False):
         """(record, captured state or None)"""
         from .replay import capture, fingerprint, stock
         t0, (factor, hand) = time.process_time(), variation(self.cells, seed)
         for c, x in (shift or {}).items():
             hand[c] = hand[c] + [0, 0, x, 0]
+        for c, x in (self.square(paths) if square else {}).items():
+            hand[c] = hand[c] + [0, 0, 0, x]
         self.rub(factor)
         rows = stock(self.cells, order, None, None, {}, True, self.kind, shelf=self.s, hand=hand, paths=paths)
         ok, e = len(rows) == len(self.cells) and all(r["ok"] for r in rows), self.s.e
@@ -107,8 +123,8 @@ def start(cells, kind):
 
 
 def work(job):
-    order, paths, seed, shift, file = job
-    rec, full = RIG.load(order, paths, seed, shift)
+    order, paths, seed, shift, square, file = job
+    rec, full = RIG.load(order, paths, seed, shift, square)
     if full is not None:
         np.save(file.with_suffix(".tmp.npy"), full)
         file.with_suffix(".tmp.npy").replace(file.with_suffix(".npy"))
@@ -119,6 +135,7 @@ def work(job):
 
 if __name__ == "__main__":
     from .replay import steps_of
+    from .trials import path_hash
     ap = argparse.ArgumentParser()
     ap.add_argument("--layout", required=True)
     ap.add_argument("--inventory", default="nominal")
@@ -128,6 +145,8 @@ if __name__ == "__main__":
     ap.add_argument("--n", type=int, required=True)
     ap.add_argument("--correct", type=Path, help="write a correction for the shelves in this folder to --out, on top of --shift, and stop")
     ap.add_argument("--shift", type=Path, help="JSON: cell -> metres along the approach")
+    ap.add_argument("--swap", type=Path, help="JSON: cell -> file of another path for that loading step, whose last part is followed backwards")
+    ap.add_argument("--square", action="store_true", help="hand boxes over with their flat sides against the fingers")
     ap.add_argument("--workers", type=int, default=3)
     ap.add_argument("--out", type=Path, required=True)
     a = ap.parse_args()
@@ -135,6 +154,8 @@ if __name__ == "__main__":
     lay = json.load(open(a.layout))
     cells, order = [tuple(c) for c in lay["layout"]], [tuple(c) for c in lay["unload"]]
     paths = {c: steps_of(a.traces / f"{a.tag.replace('/', '_')}unload{n:02d}.npz")[0] for n, c in enumerate(order)}
+    swap = json.loads(a.swap.read_text()) if a.swap else {}
+    paths.update({tuple(map(int, k.split(","))): steps_of(f)[-1] for k, f in swap.items()})
     shift = {tuple(map(int, k.split(","))): v for k, v in json.loads(a.shift.read_text()).items()} if a.shift else None
     if a.correct:
         got = slide(cells, a.inventory, paths, [r for r in read(a.correct, "practice").values()][:a.n])
@@ -143,11 +164,12 @@ if __name__ == "__main__":
             print(c, "along, across, spread (mm)", [round(1000 * x, 1) for x in v[:3]], "of", v[3])
         raise SystemExit
     a.out.mkdir(parents=True, exist_ok=True)
-    me = json.loads(json.dumps(dict(layout=lay["layout"], order=order, inventory=a.inventory, varies=VARIES, shift=a.shift and json.loads(a.shift.read_text()))))
+    me = json.loads(json.dumps(dict(layout=lay["layout"], order=order, inventory=a.inventory, varies=VARIES, shift=a.shift and json.loads(a.shift.read_text()), **(dict(square=True) if a.square else {}),
+                              **(dict(swap={k: path_hash(steps_of(f)) for k, f in swap.items()}) if swap else {}))))
     about = a.out / "about.json"
     assert not about.exists() or json.loads(about.read_text()) == me, "this folder holds shelves of another setup"
     about.write_text(json.dumps(me))
-    jobs = [(order, paths, s, shift, f) for s in SPLITS[a.split][:a.n] if not (f := a.out / f"s{s:04d}.json").exists()]
+    jobs = [(order, paths, s, shift, a.square, f) for s in SPLITS[a.split][:a.n] if not (f := a.out / f"s{s:04d}.json").exists()]
     with get_context("spawn").Pool(a.workers, start, (cells, a.inventory)) as pool:
         for r in pool.imap_unordered(work, jobs):
             print(r["seed"], "ok" if r["ok"] else "FAIL", r.get("state"), "largest offset, mm", max(x["off_mm"] for x in r["items"]), r["failed"], r["cpu_s"], "s", flush=True)

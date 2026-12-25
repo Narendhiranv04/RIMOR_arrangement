@@ -2,8 +2,10 @@
 
   python -m sim.trials make   --setup S.json --recipes nominal,loaded --out lib/nominal            (plan candidates; practice shelves only)
   python -m sim.trials score  --setup S.json --lib lib/nominal --shelves shelves/nominal --split practice --n 16 --out rows/nominal.jsonl
+  python -m sim.trials repair --setup S.json --lib lib/nominal --shelves shelves/nominal --n 16 --out rows/nominal.jsonl            (plan again on the shelves that defeat the best path)
   python -m sim.trials freeze --setup S.json --lib lib/nominal --shelves shelves/nominal --n 16 --rows rows/nominal.jsonl --out policy/nominal.json
   python -m sim.trials test   --setup S.json --lib lib/nominal --shelves shelves/nominal --split test --n 40 --policies policy/nominal.json --out rows/nominal.jsonl
+  python -m sim.trials online --setup S.json --lib online/nominal --shelves shelves/nominal --split test --n 8 --out policy/online.json  (plan every request from the observed poses)
   python -m sim.trials report --setup S.json --shelves shelves/nominal --split test --n 40 --policies policy/nominal.json --rows rows/nominal.jsonl --out r.json
 
 A setup names the layout, the inventory, K, the tables and the archived first paths. A path is known by the hash of its joint values and a
@@ -148,8 +150,8 @@ def recipes(names, least, moves):
         for v in range(6):
             out[f"a{v}"] = dict(mix=v or None, exit=None if v else 0.03)        # None: drawn from the three lengths used before
     if "loaded" in names:
-        for v, (state, mix) in enumerate((("mean", None), ("mean", 1), (0, None), (1, 2), (2, 3), (3, 4))):
-            out[f"b{v}"] = dict(state=state, mix=mix, exit=OUT, creep=0.004)
+        for v, (state, mix, grip) in enumerate((("mean", None, 1), ("mean", None, 0), ("mean", 1, 0.5), ("mean", 2, 1))):
+            out[f"b{v}"] = dict(state=state, mix=mix, exit=OUT, creep=0.004, grip=grip)
     if "extra" in names and least < moves:
         for v in range(3):
             out[f"c{v}"] = dict(state="mean", mix=10 + v, exit=OUT, creep=0.004, counts=[least + 1])
@@ -190,7 +192,24 @@ def first_paths(setup, out):
 
 
 # which candidates each frozen policy may use, and how it chooses
-KINDS = dict(first=("first",), a=("first", "a"), b=("first", "b"), all=("first", "a", "b", "c", "d", "e"))
+KINDS = dict(first=("first",), a=("first", "a"), b=("first", "b"), bg=("first", "b", "g"), all=("first", "a", "b", "g"))
+
+
+def mend(t, cs, rows, shelves, good, least, moves, k):
+    """Recipes for round k of repair, for a target that no path serves on every practice shelf: plan on the shelves that defeat the
+    best path, the least served shelf first. One of them takes a relocation more than needed, if K allows it."""
+    ran = [c for c in cs if all((shelves[s]["state"], t, c["path"]) in rows for s in good)]
+    won = lambda c, s: rows[shelves[s]["state"], t, c["path"]]["ok"]
+    best = max(ran, key=lambda c: (sum(won(c, s) for s in good), -c["transfers"]))
+    lost = sorted((s for s in good if not won(best, s)), key=lambda s: (sum(won(c, s) for c in ran), s))
+    if not lost:
+        return {}
+    pick, out = [lost[(k + i) % len(lost)] for i in range(4)], {}
+    for i, (s, grip) in enumerate(zip(pick, ((1, 0, 0.5), (0, 0.5, 1), (0.5, 1, 0))[k % 3])):
+        out[f"g{k}{i}"] = dict(state=s, mix=100 + 10 * k + i, exit=OUT, creep=0.004, grip=grip)
+    if least < moves:
+        out[f"g{k}3"] = dict(state=pick[3], mix=103 + 10 * k, exit=OUT, creep=0.004, grip=0.5, counts=[least + 1])
+    return out
 
 
 def freeze(lib, shelves, seeds, rows, sets=("a", "all")):
@@ -223,16 +242,20 @@ def ready(setup, states):
         mixed.start(setup["tables"], setup["routes"], setup["margin"], setup["inventory"], setup.get("limit", LIMIT), cells)
 
 
-def plan(target, full, mix=None, exit=0.03, creep=0.0, counts=None):
-    """(steps or None, record) from sim.witness with these settings."""
+def plan(target, full, mix=None, exit=0.03, creep=0.0, counts=None, grip=1.0):
+    """(steps or None, record) from sim.witness with these settings. An item that stands deeper than its cell may be out of reach at
+    its centre; then the hand closes nearer to the centre of the cell."""
     from . import witness
     B, setup, cells = witness.B, W["setup"], [tuple(c) for c in W["setup"]["layout"]]
     B.full, B.creep, B.counts = full, creep, counts
     B.mix = np.random.default_rng((mix, *target)) if mix else None
     B.exit = exit if exit is not None else float(B.mix.choice([0.03, 0.045, 0.06]))
-    rec, steps = witness.job(("", cells, tuple(target), setup["moves"], None))
+    for B.grip in [grip] + [x for x in (0.5, 0, 1) if x != grip and full is not None]:
+        rec, steps = witness.job(("", cells, tuple(target), setup["moves"], None))
+        if steps or rec.get("time_limit") or "error" in rec:
+            break
     why = None if steps else rec.get("error") or ("time_limit" if rec.get("time_limit") else "no_plan_found")
-    return steps, dict(exit=B.exit, why=why, moves=rec.get("moves"), discarded=len(rec.get("tried", [])) + sum(not r["ok"] for r in rec.get("runs", [])))
+    return steps, dict(exit=B.exit, grip=B.grip, why=why, moves=rec.get("moves"), discarded=len(rec.get("tried", [])) + sum(not r["ok"] for r in rec.get("runs", [])))
 
 
 def paths_in(policy):
@@ -355,15 +378,16 @@ def setup_of(file):
 if __name__ == "__main__":
     from .shelves import SPLITS, read
     ap = argparse.ArgumentParser()
-    ap.add_argument("do", choices=("make", "score", "freeze", "online", "test", "report"))
+    ap.add_argument("do", choices=("make", "score", "repair", "freeze", "online", "test", "report"))
     ap.add_argument("--setup", required=True)
     ap.add_argument("--recipes", default="nominal,loaded")
     ap.add_argument("--lib", type=Path)
     ap.add_argument("--shelves", type=Path)
     ap.add_argument("--split", choices=SPLITS, default="practice")
     ap.add_argument("--n", type=int, default=16)
+    ap.add_argument("--rounds", type=int, default=3)
     ap.add_argument("--policies", type=Path)
-    ap.add_argument("--only", help="names of policies")
+    ap.add_argument("--only", help="names of policies, or of candidates to make")
     ap.add_argument("--rows", type=Path, nargs="+")
     ap.add_argument("--workers", type=int, default=3)
     ap.add_argument("--seconds", type=float)
@@ -381,7 +405,7 @@ if __name__ == "__main__":
         for t in sorted(targets, key=lambda t: -S["least"][key_of(t)]):
             for name, how in recipes(a.recipes.split(","), S["least"][key_of(t)], S["moves"]).items():
                 f = a.out / f"r{t[0]}c{t[1]}" / f"{name}.npz"
-                if not f.with_suffix(".json").exists():
+                if not f.with_suffix(".json").exists() and (not a.only or name in a.only.split(",")):
                     jobs.append((t, name, how, f))
         with get_context("spawn").Pool(a.workers, ready, (S, states)) as pool:
             for r in pool.imap_unordered(make, jobs):
@@ -389,11 +413,29 @@ if __name__ == "__main__":
         raise SystemExit
     shelves = read(a.shelves, a.split)
     seeds = range(first, first + a.n)
-    if a.do == "score":
+    if a.do == "repair":
+        good = [s for s in seeds if shelves[s]["ok"]]
+        states = {s: shelves[s]["full"] for s in good}
+        for k in range(a.rounds):
+            lib, rows, jobs = library(a.lib), index(rows_of([a.out])), []
+            for t, cs in lib.items():
+                if perfect(cs, t, shelves, good, rows) is None:
+                    for name, how in mend(t, cs, rows, shelves, good, S["least"][key_of(t)], S["moves"], k).items():
+                        f = a.lib / f"r{t[0]}c{t[1]}" / f"{name}.npz"
+                        if not f.with_suffix(".json").exists():
+                            jobs.append((t, name, how, f))
+            print("round", k, "targets", sorted({j[0] for j in jobs}), "candidates", len(jobs), flush=True)
+            if jobs:
+                with get_context("spawn").Pool(min(a.workers, len(jobs)), ready, (S, states)) as pool:
+                    for r in pool.imap_unordered(make, jobs, chunksize=1):
+                        print(r["target"], r["name"], r["path"], r.get("transfers"), (r["why"] or "")[-200:], r["cpu_s"], "s", flush=True)
+            lib = library(a.lib)
+            print(replay_all([(s, t, c["path"], c["file"], S["moves"]) for t, cs in lib.items() for c in cs if c["name"].startswith(f"g{k}") for s in seeds], S, shelves, a.out, a.workers), "rows", flush=True)
+    elif a.do == "score":
         lib = library(a.lib)
         expected(targets, shelves, a.n, first)
         good, n, skipped = [s for s in seeds if shelves[s]["ok"]], 0, 0
-        groups = [(t, [c for c in cs if c["name"] == "first" or c["name"][0] == g]) for t, cs in lib.items() for g in sorted({c["name"][0] for c in cs if c["name"] != "first"})]
+        groups = [(t, [c for c in cs if c["name"] == "first" or c["name"][0] == g]) for t, cs in lib.items() for g in sorted({c["name"][0] for c in cs if c["name"] not in ("first",) and c["name"][0] != "g"})]
         for k in range(max(len(cs) for _, cs in groups)):                      # one more candidate of each family at a time
             rows, jobs = index(rows_of([a.out])), []
             for t, cs in groups:

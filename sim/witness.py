@@ -28,6 +28,19 @@ from .reach import AX, AY, BIT, GX, bits
 TOUCH = 0.4                       # mm: accepted contact with the shelf or another item; sim.replay allows 0.5 and measures slightly differently
 
 
+def across(o, R, closing):
+    """Width (m) of an item along the closing direction of the hand. The source assumes that a box stands square to the shelf; after it was
+    gripped at another angle it does not."""
+    if o["shape"] == "cylinder":
+        return 2 * o["size"]
+    return 2 * o["size"] * (abs(closing[:2] @ R[:2, 0]) + abs(closing[:2] @ R[:2, 1]))
+
+
+def turned(o, R, az):
+    """0 if the hand at this azimuth (deg) meets the flat sides of a box, 1 at its corners. 0 for a cylinder."""
+    return 0.0 if o["shape"] == "cylinder" else round(abs(np.sin(2 * (np.radians(az) - np.arctan2(R[1, 0], R[0, 0])))), 3)
+
+
 class Bench:
     mixed = False                                               # the tables are for the reference cylinder only; see sim.mixed
 
@@ -40,6 +53,7 @@ class Bench:
         self.margin = max(0.005, margin - 0.002)                # between nodes; never below the source's 5 mm
         self.exit, self.mix = 0.03, None                        # how far (m) the item's centre goes out before the final swing, or several, first one that works; an rng for other plans
         self.full, self.creep, self.counts = None, 0.0, None    # a captured state to start from; expected slide (m) of the item in the hand; relocation counts to try
+        self.grip = 1.0                                         # where the hand closes: 1 at the item, 0 at the centre of its cell
         self.goals = (GX <= 0.17).ravel().astype(np.uint8), self.R.goal      # well in front of the items first
 
     def shelf(self, cells):
@@ -183,9 +197,11 @@ class Bench:
             out.append(best)
         return out[1:]
 
-    def options(self, find):
-        """Routes in every table and arm branch, first those that end well in front of the shelf."""
+    def options(self, find, first=None):
+        """Routes in every table and arm branch, first those that end well in front of the shelf. first: tables with small values come first."""
         done, tables = set(), self.R.t if self.mix is None else [self.R.t[k] for k in self.mix.permutation(len(self.R.t))]
+        if first:
+            tables = sorted(tables, key=first)
         for pick in range(4):
             for goal in self.goals:
                 for d in tables:
@@ -220,13 +236,18 @@ class Bench:
             find = lambda R, d, i: (lambda r: r[2] if r[0] else None)(R.leaves(t, others, d, path=True, pick=i))
         else:
             find = lambda R, d, i: None if i else R.park(t, CELLS.index(tuple(goal)), others, d)[0]
-        why = self.why = []
-        for d, r in self.options(find):
+        why, stands, o = [], e.data.body(name).xmat.reshape(3, 3).copy(), s.objs[name]
+        self.why = why
+        for g in grasps.values():
+            g["width"] = across(o, stands, g["closing"])
+            g["open_width"] = g["width"] + 2 * s.TS.FINGER_CLEARANCE
+        for d, r in self.options(find, (lambda d: turned(o, stands, d["az"])) if self.full is not None else None):
             g = grasps[d["az"], str(d["level"])]
             R, pg, lift = g["R"], np.array(g["position"]), s.TS.CARRY_LIFT
+            pg[:2] = e.cell_xy(cell) + self.grip * (pg[:2] - e.cell_xy(cell))
             e._check_width = g["open_width"]
             carry, (din, entry) = r if goal is None else (r[1], r[0])
-            held = e.obj_id(name), R.T @ (e.obj_pos(name) - pg) + [0, 0, self.creep], R.T.copy()
+            held = e.obj_id(name), R.T @ (e.obj_pos(name) - pg) + [0, 0, self.creep], R.T @ stands
             try:
                 q0 = np.array(din["q"][entry[0]], float)
                 reach = self.straight(s, din, entry, R, pg[2], q0, name, g["approach"], pg[:2])       # at grasp height, else above and down
