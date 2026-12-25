@@ -1,0 +1,442 @@
+"""Candidate paths per target, their results on stocked shelves, frozen policies, and complete-shelf scores.
+
+  python -m sim.trials make   --setup S.json --recipes nominal,loaded --out lib/nominal            (plan candidates; practice shelves only)
+  python -m sim.trials score  --setup S.json --lib lib/nominal --shelves shelves/nominal --split practice --n 16 --out rows/nominal.jsonl
+  python -m sim.trials freeze --setup S.json --lib lib/nominal --shelves shelves/nominal --n 16 --rows rows/nominal.jsonl --out policy/nominal.json
+  python -m sim.trials test   --setup S.json --lib lib/nominal --shelves shelves/nominal --split test --n 40 --policies policy/nominal.json --out rows/nominal.jsonl
+  python -m sim.trials report --setup S.json --shelves shelves/nominal --split test --n 40 --policies policy/nominal.json --rows rows/nominal.jsonl --out r.json
+
+A setup names the layout, the inventory, K, the tables and the archived first paths. A path is known by the hash of its joint values and a
+shelf by the hash of its state, so a row says what was run and two policies that share a path share its result. Results are looked
+up against the full list of what should exist: a row that is missing is UNKNOWN, never dropped, and scores are given with it as failure and as
+success. Relocations are counted in the replay. A shelf whose loading failed counts as not served.
+"""
+import argparse
+import hashlib
+import json
+import os
+import time
+from multiprocessing import get_context
+from pathlib import Path
+
+import numpy as np
+
+from . import choice
+from .robust import boot, clopper, key_of
+
+LIMIT = 200                                             # CPU seconds of planning per candidate
+OUT = 0.06, 0.045, 0.03                                  # how far out the item's centre is carried before the final swing: the first that the arm can do
+
+
+class Wrong(ValueError):
+    """Results that do not belong to the question asked."""
+
+
+# ---- scores (no simulator)
+def expected(targets, shelves, n, first):
+    """[(seed, target)] for shelves first ... first + n - 1. A shelf that was never loaded is an error, not a smaller sample."""
+    gone = [s for s in range(first, first + n) if s not in shelves]
+    if gone:
+        raise Wrong(f"shelves without any record: {gone}")
+    return [(s, t) for s in range(first, first + n) for t in targets]
+
+
+def index(rows):
+    """(state, target, path) -> row. The same question answered twice in different ways is an error."""
+    out = {}
+    for r in rows:
+        k = r["state"], tuple(r["target"]), r["path"]
+        if k in out and out[k]["ok"] != r["ok"]:
+            raise Wrong(f"two different results for {k}")
+        out[k] = r
+    return out
+
+
+def table(policy, moves, shelves, n, first, rows, items, setup=None):
+    """seeds x targets: 1 served, 0 not, nan unknown. policy: target -> path hash, or seed -> such a table where None says that planning
+    ended without a path (a failure within its time limit). items: target -> object that stands there."""
+    each = policy if all(isinstance(v, dict) for v in policy.values()) else {s: policy for s in range(first, first + n)}
+    targets = sorted(next(iter(each.values())))
+    if any(sorted(p) != targets for p in each.values()):
+        raise Wrong("the policy does not cover the same targets on every shelf")
+    if sorted(items) != targets:
+        raise Wrong(f"the policy covers {len(targets)} targets, the layout has {len(items)}")
+    rows, out = rows if isinstance(rows, dict) else index(rows), np.full((n, len(targets)), np.nan)
+    for s, t in expected(targets, shelves, n, first):
+        i, j = s - first, targets.index(t)
+        if not shelves[s]["ok"]:
+            out[i, j] = 0
+            continue
+        if s in each and each[s][t] is None:
+            out[i, j] = 0
+            continue
+        r = rows.get((shelves[s]["state"], t, each[s][t])) if s in each else None
+        if r is None:
+            continue
+        if r["item"] != items[t] or setup and r["setup"] != setup:
+            raise Wrong(f"row of another item or setup: {r['key']}")
+        out[i, j] = bool(r["ok"]) and r["transfers"] <= moves                  # the count of the replay, whatever a record of another path says
+    return targets, out
+
+
+def summary(targets, x, loaded):
+    """Complete shelves are the unit. loaded: which shelves were stocked without a failure."""
+    n, low, high, loaded = len(x), np.nan_to_num(x, nan=0).all(1), np.nan_to_num(x, nan=1).all(1), np.array(loaded, bool)
+    v, known = x[loaded], int((~np.isnan(x)).sum())
+    each = {key_of(t): [int(np.nansum(v[:, j])), int(loaded.sum())] for j, t in enumerate(targets)}
+    out = dict(shelves=n, loaded=int(loaded.sum()), rows_known=known, rows_expected=int(x.size), complete=int(low.sum()), complete_if_unknown_work=int(high.sum()),
+               complete_ci=clopper(int(low.sum()), n), complete_of_loaded=[int(low.sum()), int(loaded.sum())],
+               worst_target=min(each.items(), key=lambda kv: kv[1][0]) if each else None, per_target=each,
+               requests=[int(np.nansum(v)), int(v.size)], served_per_shelf=np.nansum(x, 1).astype(int).tolist())
+    if loaded.any():
+        out.update(request_rate=round(float(np.nanmean(v)), 4), request_ci=boot(np.nan_to_num(v, nan=0).mean(1)))
+    return out
+
+
+def paired(a, b):
+    """Complete shelves of b against a on the same shelves: gain, bootstrap interval over shelves and the exact two-sided sign test."""
+    from math import comb
+    if np.isnan(a).any() or np.isnan(b).any():
+        raise Wrong("a paired comparison needs every row of both")
+    d = b.all(1).astype(int) - a.all(1).astype(int)
+    up, down = int((d > 0).sum()), int((d < 0).sum())
+    m = up + down
+    p = min(1.0, 2 * sum(comb(m, k) for k in range(min(up, down) + 1)) / 2 ** m) if m else 1.0
+    return dict(shelves=len(d), gain=round(float(d.mean()), 3), ci=boot(d), only_new=up, only_old=down, sign_test=round(p, 5))
+
+
+# ---- paths
+def path_hash(steps):
+    h = hashlib.sha256()
+    for plan in steps:
+        for phase, v in plan:
+            h.update(phase.encode())
+            h.update(np.asarray(-1.0 if v is None else v, np.float32).tobytes())
+    return h.hexdigest()[:16]
+
+
+def arrays(steps):
+    return {f"{i}_{n:02d}_{ph}": np.asarray(0.0 if v is None else v, np.float32) for i, plan in enumerate(steps) for n, (ph, v) in enumerate(plan)}
+
+
+def store(file, steps, about):
+    """Write one candidate; its hash is that of the values as they will be read."""
+    from .replay import steps_of
+    tmp = file.with_suffix(".tmp.npz")
+    np.savez_compressed(tmp, **arrays(steps))
+    about = dict(about, path=path_hash(steps_of(tmp)), transfers=len(steps) - 1)
+    tmp.replace(file)
+    file.with_suffix(".json").write_text(json.dumps(about))
+    return about
+
+
+def library(folder):
+    """target -> [candidate records], in the order of their names. A record that says no plan was found is skipped here."""
+    out = {}
+    for f in sorted(Path(folder).glob("r*/*.json")):
+        r = json.loads(f.read_text())
+        if r.get("path"):
+            out.setdefault(tuple(r["target"]), []).append(dict(r, file=str(f.with_suffix(".npz"))))
+    return out
+
+
+def recipes(names, least, moves):
+    """name -> settings. nominal: exact cell centres, as sim.robust choose. loaded: the mean practice shelf and single ones, with the
+    slide of the item in the hand and a longer way out. extra: one relocation more than needed, within the limit."""
+    out = {}
+    if "nominal" in names:
+        for v in range(6):
+            out[f"a{v}"] = dict(mix=v or None, exit=None if v else 0.03)        # None: drawn from the three lengths used before
+    if "loaded" in names:
+        for v, (state, mix) in enumerate((("mean", None), ("mean", 1), (0, None), (1, 2), (2, 3), (3, 4))):
+            out[f"b{v}"] = dict(state=state, mix=mix, exit=OUT, creep=0.004)
+    if "extra" in names and least < moves:
+        for v in range(3):
+            out[f"c{v}"] = dict(state="mean", mix=10 + v, exit=OUT, creep=0.004, counts=[least + 1])
+    if "swap" in names:                                                        # single changes to the nominal recipe, to tell the parts of `loaded` apart
+        for v in range(3):
+            out[f"d{v}"] = dict(mix=v or None, exit=OUT)
+            out[f"e{v}"] = dict(mix=v or None, exit=0.03, state="mean")
+    return out
+
+
+def mean_state(states, e):
+    """One of the states with every item at its mean pose."""
+    import mujoco
+    from .replay import capture, restore
+    q = []
+    for x in states:
+        restore(e, x)
+        q.append(e.data.qpos.copy())
+    restore(e, states[0])
+    e.data.qvel[:] = 0
+    q = np.array(q)
+    for a in e.obj_qadr:
+        e.data.qpos[a:a + 3] = q[:, a:a + 3].mean(0)
+        yaw = np.arctan2(2 * (q[:, a + 3] * q[:, a + 6] + q[:, a + 4] * q[:, a + 5]), 1 - 2 * (q[:, a + 5] ** 2 + q[:, a + 6] ** 2)).mean()
+        e.data.qpos[a + 3:a + 7] = [np.cos(yaw / 2), 0, 0, np.sin(yaw / 2)]
+    mujoco.mj_forward(e.model, e.data)
+    return capture(e)
+
+
+def first_paths(setup, out):
+    """The archived first paths as candidates named `first`: the fallback for every target."""
+    from .replay import steps_of
+    for t in map(tuple, setup["layout"]):
+        f = Path(out) / f"r{t[0]}c{t[1]}" / "first.npz"
+        if not f.exists():
+            f.parent.mkdir(parents=True, exist_ok=True)
+            store(f, steps_of(setup["first"].format(r=t[0], c=t[1])), dict(target=t, name="first", recipe=None, cpu_s=0))
+
+
+# which candidates each frozen policy may use, and how it chooses
+KINDS = dict(first=("first",), a=("first", "a"), b=("first", "b"), all=("first", "a", "b", "c", "d", "e"))
+
+
+def freeze(lib, shelves, seeds, rows, sets=("a", "all")):
+    """name -> target -> candidate. Only practice results go in. single: the first planned-on-the-mean-shelf path, without any choice."""
+    out, about = {}, {}
+    out["first"] = {t: next(c for c in cs if c["name"] == "first") for t, cs in lib.items()}
+    out["single"] = {t: next((c for c in cs if c["name"] == "b0"), out["first"][t]) for t, cs in lib.items()}
+    for k in sets:
+        A, C, good = matrix(lib, shelves, seeds, rows, lambda n: n == "first" or n[0] in KINDS[k][1:])
+        n = len(good)
+        for how, pick in (("alone", choice.alone(A)), ("joint", choice.joint(A, n))):
+            out[f"{how}-{k}"] = {t: C[t][p] for t, p in pick.items()}
+            about[f"{how}-{k}"] = dict(practice_complete=choice.served(A, pick, n).bit_count(), of=n, ceiling=choice.ceiling(A, n).bit_count(),
+                                       worst=min(A[t][p][0].bit_count() for t, p in pick.items()), transfers=sum(A[t][p][1] for t, p in pick.items()))
+    return dict(policies={n: {key_of(t): dict(name=c["name"], path=c["path"], file=c["file"], transfers=c["transfers"]) for t, c in sorted(p.items())} for n, p in out.items()}, practice=about)
+
+
+W = {}
+
+
+def ready(setup, states):
+    """Planner processes. states: name -> captured state."""
+    from . import witness
+    W.update(setup=setup, states=states)
+    cells = [tuple(c) for c in setup["layout"]]
+    if setup["inventory"] == "nominal":
+        witness.init(setup["tables"], setup["margin"], setup["moves"], None, "nominal", setup.get("limit", LIMIT))
+    else:
+        from . import mixed
+        mixed.start(setup["tables"], setup["routes"], setup["margin"], setup["inventory"], setup.get("limit", LIMIT), cells)
+
+
+def plan(target, full, mix=None, exit=0.03, creep=0.0, counts=None):
+    """(steps or None, record) from sim.witness with these settings."""
+    from . import witness
+    B, setup, cells = witness.B, W["setup"], [tuple(c) for c in W["setup"]["layout"]]
+    B.full, B.creep, B.counts = full, creep, counts
+    B.mix = np.random.default_rng((mix, *target)) if mix else None
+    B.exit = exit if exit is not None else float(B.mix.choice([0.03, 0.045, 0.06]))
+    rec, steps = witness.job(("", cells, tuple(target), setup["moves"], None))
+    why = None if steps else rec.get("error") or ("time_limit" if rec.get("time_limit") else "no_plan_found")
+    return steps, dict(exit=B.exit, why=why, moves=rec.get("moves"), discarded=len(rec.get("tried", [])) + sum(not r["ok"] for r in rec.get("runs", [])))
+
+
+def paths_in(policy):
+    """[(seed or None, target, record)] of a frozen policy, and the table() form of it."""
+    cell = lambda p: {tuple(map(int, t.split(","))): c for t, c in p.items()}
+    if "shelves" in policy:
+        each = {int(s): cell(p) for s, p in policy["shelves"].items()}
+        return [(s, t, c) for s, p in each.items() for t, c in p.items() if c["path"]], {s: {t: c["path"] for t, c in p.items()} for s, p in each.items()}
+    return [(None, t, c) for t, c in cell(policy).items()], {t: c["path"] for t, c in cell(policy).items()}
+
+
+def make(job):
+    target, name, how, file = job
+    t0, how = time.process_time(), dict(how)
+    state = how.pop("state", None)
+    steps, rec = plan(target, None if state is None else W["states"][state], **how)
+    about = dict(target=target, name=name, recipe=dict(how, state=state), **rec, cpu_s=round(time.process_time() - t0, 1))
+    file.parent.mkdir(parents=True, exist_ok=True)
+    if steps:
+        return store(file, steps, about)
+    file.with_suffix(".json").write_text(json.dumps(dict(about, path=None)))
+    return dict(about, path=None)
+
+
+# ---- results
+def brief(setup, seed, rec, target, path, r):
+    """What is kept of a replayed request."""
+    last = r["steps"][-1]
+    return dict(key=f"{setup['name']}/{seed}/{key_of(target)}/{path}", setup=setup["id"], seed=seed, state=rec["state"], target=target, item=r["item"], path=path,
+                ok=bool(r["ok"]), transfers=r["transfers"], planned=r["relocations"], allowed=r["allowed"], strict=r["strict"], reasons=r["reasons"][:2],
+                step=len(r["steps"]) - 1, contact_mm=max(s["dense"]["contact_mm"] for s in r["steps"]), contact_with=[s["dense"]["contact_with"] for s in r["steps"] if s["dense"]["contact_with"]][:1],
+                drift_mm=max(s["dense"]["drift_mm"] for s in r["steps"]), tilt=max(s["tilt_until_out"] for s in r["steps"]), slip_mm=max(s["slip_mm"] for s in r["steps"]),
+                back_in_mm=last["back_in_mm"], cpu_s=r["cpu_s"])
+
+
+def rows_of(files):
+    out = []
+    for f in files:
+        if Path(f).exists():
+            for x in Path(f).read_text().splitlines():
+                try:
+                    out.append(json.loads(x))
+                except json.JSONDecodeError:                                   # a line cut off when a run was stopped; it is run again
+                    pass
+    return out
+
+
+def replayer(setup, shelves):
+    from .shelves import Rig
+    W.update(setup=setup, shelves=shelves, rig=Rig(setup["layout"], setup["inventory"]))
+
+
+def replay(job):
+    from .replay import steps_of
+    seed, target, path, file, moves = job
+    rec, steps = W["shelves"][seed], steps_of(file)
+    assert path_hash(steps) == path, f"{file} has changed"
+    r = W["rig"].run(target, steps, rec["full"], rec["friction"], moves, stop=True)
+    assert r["state"] == rec["state"], "the request did not start from the recorded state"
+    return brief(W["setup"], seed, rec, target, path, r)
+
+
+def replay_all(jobs, setup, shelves, out, workers, seconds=None):
+    """Run what is not in `out` yet. Returns the number of rows added."""
+    t0, out = time.time(), Path(out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    have = {(r["state"], tuple(r["target"]), r["path"]) for r in rows_of([out])}
+    if out.exists() and (text := out.read_bytes()) and not text.endswith(b"\n"):
+        out.write_bytes(text[:text.rfind(b"\n") + 1])
+    todo = {(shelves[j[0]]["state"], tuple(j[1]), j[2]): j for j in jobs if shelves[j[0]]["ok"]}
+    todo = [j for k, j in todo.items() if k not in have]
+    if todo:
+        with get_context("spawn").Pool(min(workers, len(todo)), replayer, (setup, shelves)) as pool, out.open("a") as f:
+            for n, r in enumerate(pool.imap_unordered(replay, todo), 1):
+                f.write(json.dumps(r) + "\n"); f.flush()
+                if n % 100 == 0:
+                    print(n, "of", len(todo), round(time.time() - t0), "s", flush=True)
+                if seconds and time.time() - t0 > seconds:
+                    print("stopped at the time limit; the same command continues", flush=True)
+                    return n
+    return len(todo)
+
+
+def perfect(cs, t, shelves, good, rows):
+    """Fewest relocations of a candidate that has served every stocked shelf, or None. Another candidate with as many or more
+    can then be left out: neither way of choosing gains from it."""
+    got = [c["transfers"] for c in cs if all((r := rows.get((shelves[s]["state"], t, c["path"]))) and r["ok"] for s in good)]
+    return min(got, default=None)
+
+
+def matrix(lib, shelves, seeds, rows, names=None):
+    """target -> [(bits of shelves served, relocations)], and the records, for the shelves that were stocked. Unknown rows raise."""
+    rows, A, C, good = index(rows), {}, {}, [s for s in seeds if shelves[s]["ok"]]
+    for t, cs in lib.items():
+        cs = [c for c in cs if not names or names(c["name"])]
+        full = perfect(cs, t, shelves, good, rows)
+        for c in cs:
+            got = [rows.get((shelves[s]["state"], t, c["path"])) for s in good]
+            if any(r is None for r in got):
+                if full is None or full > c["transfers"]:
+                    raise Wrong(f"no result yet for {t} {c['name']}")
+                continue
+            A.setdefault(t, []).append((sum(1 << k for k, r in enumerate(got) if r["ok"]), max(r["planned"] for r in got)))
+            C.setdefault(t, []).append(c)
+    return A, C, good
+
+
+def setup_of(file):
+    """The setup with its layout, and an identity that changes with anything a result depends on."""
+    s = json.loads(Path(file).read_text())
+    lay = json.loads(Path(s["layout_file"]).read_text())
+    s.update(layout=lay["layout"], unload=lay["unload"], least=lay.get("executed") or lay["least"])
+    here = Path(__file__).parent
+    code = [hashlib.sha256((here / f).read_bytes()).hexdigest() for f in ("replay.py", "extract.py")]
+    from .extract import records
+    s["id"] = hashlib.sha256(json.dumps([s["layout"], records(s["inventory"], len(s["layout"])), s["moves"], code]).encode()).hexdigest()[:12]
+    return s
+
+
+if __name__ == "__main__":
+    from .shelves import SPLITS, read
+    ap = argparse.ArgumentParser()
+    ap.add_argument("do", choices=("make", "score", "freeze", "online", "test", "report"))
+    ap.add_argument("--setup", required=True)
+    ap.add_argument("--recipes", default="nominal,loaded")
+    ap.add_argument("--lib", type=Path)
+    ap.add_argument("--shelves", type=Path)
+    ap.add_argument("--split", choices=SPLITS, default="practice")
+    ap.add_argument("--n", type=int, default=16)
+    ap.add_argument("--policies", type=Path)
+    ap.add_argument("--only", help="names of policies")
+    ap.add_argument("--rows", type=Path, nargs="+")
+    ap.add_argument("--workers", type=int, default=3)
+    ap.add_argument("--seconds", type=float)
+    ap.add_argument("--out", type=Path, required=True)
+    a = ap.parse_args()
+    os.nice(15)
+    S, first = setup_of(a.setup), SPLITS[a.split][0]
+    targets = [tuple(c) for c in S["layout"]]
+    if a.do == "make":
+        from .shelves import Rig
+        seen = [r["full"] for s, r in sorted(read(a.shelves, "practice").items())[:a.n] if r["ok"]]
+        states = dict(enumerate(seen), mean=mean_state(seen, Rig(targets, S["inventory"]).s.e))
+        first_paths(S, a.out)
+        jobs = []
+        for t in sorted(targets, key=lambda t: -S["least"][key_of(t)]):
+            for name, how in recipes(a.recipes.split(","), S["least"][key_of(t)], S["moves"]).items():
+                f = a.out / f"r{t[0]}c{t[1]}" / f"{name}.npz"
+                if not f.with_suffix(".json").exists():
+                    jobs.append((t, name, how, f))
+        with get_context("spawn").Pool(a.workers, ready, (S, states)) as pool:
+            for r in pool.imap_unordered(make, jobs):
+                print(r["target"], r["name"], r["path"], r.get("transfers"), r["exit"], (r["why"] or "")[-300:], r["discarded"], r["cpu_s"], "s", flush=True)
+        raise SystemExit
+    shelves = read(a.shelves, a.split)
+    seeds = range(first, first + a.n)
+    if a.do == "score":
+        lib = library(a.lib)
+        expected(targets, shelves, a.n, first)
+        good, n, skipped = [s for s in seeds if shelves[s]["ok"]], 0, 0
+        groups = [(t, [c for c in cs if c["name"] == "first" or c["name"][0] == g]) for t, cs in lib.items() for g in sorted({c["name"][0] for c in cs if c["name"] != "first"})]
+        for k in range(max(len(cs) for _, cs in groups)):                      # one more candidate of each family at a time
+            rows, jobs = index(rows_of([a.out])), []
+            for t, cs in groups:
+                cs = sorted(cs, key=lambda c: (c["name"] != "first", c["name"]))
+                if k < len(cs):
+                    full = perfect(cs, t, shelves, good, rows)
+                    if full is not None and full <= cs[k]["transfers"]:
+                        skipped += 1
+                    else:
+                        jobs += [(s, t, cs[k]["path"], cs[k]["file"], S["moves"]) for s in seeds]
+            n += replay_all(jobs, S, shelves, a.out, a.workers, a.seconds)
+            print("round", k, "rows", n, "skipped", skipped, flush=True)
+    elif a.do == "online":                                                     # plan every request again from the poses on the shelf, with nominal friction
+        jobs = [(t, "online", dict(state=s, exit=OUT, creep=0.004), a.lib / f"s{s:04d}" / f"r{t[0]}c{t[1]}.npz") for s in seeds if shelves[s]["ok"] for t in targets]
+        with get_context("spawn").Pool(a.workers, ready, (S, {s: shelves[s]["full"] for s in seeds if shelves[s]["ok"]})) as pool:
+            for r in pool.imap_unordered(make, [j for j in jobs if not j[3].with_suffix(".json").exists()]):
+                print(r["recipe"]["state"], r["target"], r["path"], r.get("transfers"), (r["why"] or "")[-300:], r["cpu_s"], "s", flush=True)
+        got = {}
+        for t, _, how, f in jobs:
+            got.setdefault(how["state"], {})[key_of(t)] = dict(json.loads(f.with_suffix(".json").read_text()), file=str(f))
+        a.out.parent.mkdir(parents=True, exist_ok=True)
+        a.out.write_text(json.dumps(dict(policies=dict(replan=dict(shelves=got)), setup=S["id"], split=a.split, n=a.n), indent=1))
+    elif a.do == "freeze":
+        P = freeze(library(a.lib), shelves, seeds, rows_of(a.rows), a.recipes.split(","))
+        a.out.parent.mkdir(parents=True, exist_ok=True)
+        a.out.write_text(json.dumps(dict(P, setup=S["id"], split=a.split, n=a.n), indent=1))
+        for k, v in P["practice"].items():
+            print(k, v)
+    elif a.do == "test":
+        P = json.loads(a.policies.read_text())
+        jobs = [(s, t, c["path"], c["file"], S["moves"]) for s in seeds for n, p in P["policies"].items() if not a.only or n in a.only.split(",")
+                for q, t, c in paths_in(p)[0] if q in (None, s)]
+        expected(targets, shelves, a.n, first)
+        print(replay_all(jobs, S, shelves, a.out, a.workers, a.seconds), "rows added")
+    else:
+        P, rows, out, X = json.loads(a.policies.read_text()), index(rows_of(a.rows)), {}, {}
+        items = {t: f"i{k:02d}" for k, t in enumerate(targets)}
+        for name, p in P["policies"].items():
+            if a.only and name not in a.only.split(","):
+                continue
+            order, X[name] = table(paths_in(p)[1], S["moves"], shelves, a.n, first, rows, items, S["id"])
+            out[name] = summary(order, X[name], [shelves[s]["ok"] for s in seeds])
+        a.out.write_text(json.dumps(dict(setup=S["id"], name=S["name"], split=a.split, policies=out, tables={k: np.nan_to_num(x, nan=-1).astype(int).tolist() for k, x in X.items()},
+                                         targets=order), indent=1))
+        for k, v in out.items():
+            print(f"{k:16s} complete {v['complete']}/{v['shelves']} {v['complete_ci']} loaded {v['loaded']} worst {v['worst_target']} requests {v['requests']} known {v['rows_known']}/{v['rows_expected']}")

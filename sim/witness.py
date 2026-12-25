@@ -21,6 +21,7 @@ from . import identity
 from .arm import CELLS, NPHI, Arm
 from .extract import FRONT, Monitor, Shelf, records
 from .onemove import Judge, actions, cells_of, known_bad, spread
+from .quick import install
 from .reach import AX, AY, BIT, GX, bits
 
 
@@ -37,7 +38,8 @@ class Bench:
         self.judge = Judge(folder, margin, moves, joined=True)
         self.R = self.judge.R
         self.margin = max(0.005, margin - 0.002)                # between nodes; never below the source's 5 mm
-        self.exit, self.mix = 0.03, None                        # how far (m) the item's centre goes out before the final swing; an rng for other plans
+        self.exit, self.mix = 0.03, None                        # how far (m) the item's centre goes out before the final swing, or several, first one that works; an rng for other plans
+        self.full, self.creep, self.counts = None, 0.0, None    # a captured state to start from; expected slide (m) of the item in the hand; relocation counts to try
         self.goals = (GX <= 0.17).ravel().astype(np.uint8), self.R.goal      # well in front of the items first
 
     def shelf(self, cells):
@@ -45,11 +47,15 @@ class Bench:
         if not self.mixed and any([o["shape"], o["size"], o["height"]] != identity.item() for o in objs):
             raise identity.Mismatch("these tables are for the reference cylinder; use sim.mixed for other items")
         s = Shelf(objs, {o["id"]: c for o, c in zip(objs, cells)}, carry="mesh")
+        install(s)
         for k, c in enumerate(cells):                                          # start from where loading left the items
             if c in self.placed:
                 a = s.e.obj_qadr[s.e.obj_id(f"i{k:02d}")]
                 s.e.data.qpos[a:a + 2] = self.placed[c]
         mujoco.mj_forward(s.e.model, s.e.data)
+        if self.full is not None:
+            from .replay import restore
+            restore(s.e, self.full)
         return s
 
     def late(self):
@@ -220,7 +226,7 @@ class Bench:
             R, pg, lift = g["R"], np.array(g["position"]), s.TS.CARRY_LIFT
             e._check_width = g["open_width"]
             carry, (din, entry) = r if goal is None else (r[1], r[0])
-            held = e.obj_id(name), R.T @ (e.obj_pos(name) - pg), R.T.copy()
+            held = e.obj_id(name), R.T @ (e.obj_pos(name) - pg) + [0, 0, self.creep], R.T.copy()
             try:
                 q0 = np.array(din["q"][entry[0]], float)
                 reach = self.straight(s, din, entry, R, pg[2], q0, name, g["approach"], pg[:2])       # at grasp height, else above and down
@@ -235,9 +241,11 @@ class Bench:
                 end = None
                 if goal is None and strict:
                     n = int(np.searchsorted(d["first"], carry[-1], side="right")) - 1
-                    end = np.array([FRONT - self.exit, AY[n % len(AY)]]), d["key"][carry[-1]] >> 3
+                    end = [(np.array([FRONT - x, AY[n % len(AY)]]), d["key"][carry[-1]] >> 3) for x in np.atleast_1d(self.exit)]
                 away = np.linalg.norm(pg[:2] - e.cell_xy(cell)) > 0.001
-                out = up and self.dense(s, d, carry, R, pg[2] + lift, up[-1], held, start=pg[:2] if away else None, end=end)
+                for x in end or [None]:
+                    if out := up and self.dense(s, d, carry, R, pg[2] + lift, up[-1], held, start=pg[:2] if away else None, end=x):
+                        break
                 if not out:
                     why.append("carry" if up else "lift")
                     continue
@@ -377,10 +385,10 @@ def job(j):
             return dict(r, key=key, seconds=round(time.time() - t0)), plans
         t, s = CELLS.index(target), bits(CELLS.index(c) for c in cells)
         tried, dead = [], []
-        for k in range(moves + 1):                                             # fewest relocations first
+        for k in range(moves + 1) if B.counts is None else B.counts:           # fewest relocations first
             n = 0
             # with a time limit, that decides: 400 sequences may all start with one move that is already known to fail
-            again = bool(tried)                                                # shorter plans exist but failed when executed
+            again = bool(tried) or B.counts is not None                        # shorter plans exist but failed when executed, or are not asked for
             seqs = B.first(B.judge.sequences(s, t, k, exact=again), 400 if B.limit == float("inf") else 100_000)
             if again:
                 seqs = spread([q for q in B.first(seqs, 5000) if len(q) == k], target)

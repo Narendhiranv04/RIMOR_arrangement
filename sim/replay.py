@@ -17,11 +17,14 @@ That score is kept as it was. Beside it, each step has `dense`: what sim.extract
 
   --load --save state.npz    also keep the full settled state: poses, velocities, arm, gripper
   --state state.npz          start every request from a copy of that state, instead of --placed (positions only)
+  --moves K                  fail a request that handles more than K other items, whatever the layout file says about it
 """
 import argparse
+import hashlib
 import json
 import os
 import time
+from functools import partial
 from multiprocessing import get_context
 from pathlib import Path
 
@@ -43,18 +46,56 @@ def steps_of(file):
     return [steps[i] for i in sorted(steps)]
 
 
-def run(job, frames=None, gaps=True, states=True):
-    """job: (cells, target, trace file, placed positions or None[, inventory[, state file]])."""
-    from .extract import FRONT, Monitor, Shelf, extent_x, records
+def capture(e):
+    """The whole integrator state: poses, velocities, controls, arm, gripper, warm start and time."""
+    import mujoco
+    x = np.empty(mujoco.mj_stateSize(e.model, mujoco.mjtState.mjSTATE_INTEGRATION))
+    mujoco.mj_getState(e.model, e.data, x, mujoco.mjtState.mjSTATE_INTEGRATION)
+    return x
+
+
+def restore(e, x):
+    """Put a captured state back, together with what the source's environment keeps beside it."""
+    import mujoco
+    mujoco.mj_resetData(e.model, e.data)
+    mujoco.mj_setState(e.model, e.data, x, mujoco.mjtState.mjSTATE_INTEGRATION)
+    mujoco.mj_forward(e.model, e.data)
+    mujoco.mj_setState(e.model, e.data, x, mujoco.mjtState.mjSTATE_INTEGRATION)    # forward replaces the warm start
+    e.q_cmd, e.held, e.current = e.data.ctrl[e.act_arm].copy(), None, None
+
+
+def fingerprint(x):
+    return hashlib.sha256(np.ascontiguousarray(x, float).tobytes()).hexdigest()[:16]
+
+
+def make(cells, kind="nominal"):
+    from .extract import Shelf, records
+    objs = records(kind, len(cells))
+    return Shelf(objs, {o["id"]: tuple(c) for o, c in zip(objs, cells)}, carry="mesh")
+
+
+def run(job, frames=None, gaps=True, states=True, shelf=None, full=None, moves=None, stop=False):
+    """job: (cells, target, trace file or its steps, placed positions or None[, inventory[, state file]]).
+    shelf, full: a simulator from make() to use again, and the captured state it must start from.
+    moves: most other items that may be handled. They are counted here, from what is executed.
+    stop: end the request at the first failed step."""
+    from .extract import FRONT, Monitor, extent_x
     import mujoco
     cells, target, file, placed, kind, state = (*job, *("nominal", None)[len(job) - 4:])
-    t0, objs = time.process_time(), records(kind, len(cells))
-    s = Shelf(objs, {o["id"]: c for o, c in zip(objs, cells)}, carry="mesh")
-    e, at, rows = s.e, {c: f"i{k:02d}" for k, c in enumerate(cells)}, []
+    t0, target = time.process_time(), tuple(target)
+    assert target in [tuple(c) for c in cells], "the target is not in this layout"
+    s = shelf or make(cells, kind)
+    e, at, rows = s.e, {tuple(c): f"i{k:02d}" for k, c in enumerate(cells)}, []
+    wanted = at[target]
+    assert shelf is None or full is not None, "a simulator that is used again needs a full state"
+    if full is not None:
+        assert not placed and not state
+        restore(e, full)
     for c, xy in (placed or {}).items():                                       # where loading really left the items
         a = e.obj_qadr[e.obj_id(at[c])]
         e.data.qpos[a:a + 2] = xy
-    mujoco.mj_forward(e.model, e.data)
+    if full is None:
+        mujoco.mj_forward(e.model, e.data)
     if state:
         z = np.load(state)
         e.data.time = float(z["time"])
@@ -62,8 +103,9 @@ def run(job, frames=None, gaps=True, states=True):
             getattr(e.data, k)[:] = z[k]
         mujoco.mj_forward(e.model, e.data)
         e.data.qacc_warmstart[:], e.q_cmd = z["qacc_warmstart"], e.data.ctrl[e.act_arm].copy()
+    start = fingerprint(capture(e))
     home = {n: e.obj_pos(n) for n in e.obj_index}                              # drift is measured from here, over all steps
-    plans = steps_of(file)
+    plans = file if isinstance(file, list) else steps_of(file)
     for n, plan in enumerate(plans):
         last = n == len(plans) - 1
         near = plan[2][1][-1]                                                  # the item gripped is the one nearest the grasp pose
@@ -93,7 +135,7 @@ def run(job, frames=None, gaps=True, states=True):
         r["tilt_until_out"] = round(float(z[1:][:gone[0] + 1 if len(gone) else None, 1].max()), 1)
         r["back_in_mm"] = round(float(max(0, z[1:][gone[0]:, 0].max())), 1) if len(gone) else None    # later overlap with the shelf's front strip
         if last:
-            rows.append(dict(item=src, to=None, ok=bool(r["verified"]) and src == target and r["tilt_until_out"] < 10, **r))
+            rows.append(dict(item=src, to=None, ok=bool(r["verified"]) and name == wanted and src == target and r["tilt_until_out"] < 10, **r))
             break
         dst = tuple(int(x) for x in (e.cell_of(name) or (-1, -1))[:2])
         tilt = float(np.degrees(np.arccos(np.clip(e.data.body(name).xmat.reshape(3, 3)[2, 2], -1, 1))))
@@ -102,23 +144,29 @@ def run(job, frames=None, gaps=True, states=True):
                          ok=dst in CELLS and dst not in at and flat and tilt < 2 and r["max_moved_mm"] <= 4
                          and not r["aperture_violations"] and max(r["touch"].values(), default=0) <= 0.5, **r))
         at[dst] = name
+        if stop and not rows[-1]["ok"]:
+            break
     drift = {c: round(1000 * float(np.linalg.norm(e.obj_pos(n)[:2] - e.cell_xy(c))), 1) for c, n in at.items()}
-    out = dict(target=target, relocations=len(plans) - 1, ok=len(rows) == len(plans) and all(r["ok"] for r in rows), steps=rows,
+    done = sum(r["to"] is not None for r in rows)                             # items other than the target that were handled
+    out = dict(target=target, item=wanted, relocations=len(plans) - 1, transfers=done, allowed=moves, state=start,
+               ok=len(rows) == len(plans) and all(r["ok"] for r in rows) and (moves is None or len(plans) - 1 <= moves), steps=rows,
                worst_offset_mm=max(drift.values(), default=0))
     return dict(out, strict=strict(out), reasons=reasons(out), cpu_s=round(time.process_time() - t0, 1))
 
 
-def stock(cells, order, folder, tag, slip, front, kind="nominal", save=None):
+def stock(cells, order, folder, tag, slip, front, kind="nominal", save=None, shelf=None, hand=None, paths=None):
     """Load an empty shelf with the unloading paths reversed: each item starts in the hand at the handoff pose, or
     (front) upright just outside the opening, where the carry path begins. The handoff pose points the hand down, so
     the item slides along the fingers there.
     slip: cell -> how far the item ended from its cell in an earlier pass. It is handed over shifted by that much.
-    save: a file for the full state after another second of rest."""
+    save: a file for the full state after another second of rest.
+    shelf: a simulator from make() to use again. hand: cell -> how the item sits in the hand at the start: a shift (m) in the
+    hand's own axes (up, across the fingers, along the approach) and a turn (rad) about the item's axis. paths: cell -> steps, instead of the files in folder."""
     import mujoco
-    from .extract import Shelf, records
-    objs = records(kind, len(cells))
-    s = Shelf(objs, {o["id"]: c for o, c in zip(objs, cells)}, carry="mesh")
+    s = shelf or make(cells, kind)
     e, rows, m = s.e, [], s.e.model
+    if shelf:
+        e.reset()
     home = {c: e.obj_pos(f"i{k:02d}").copy() for k, c in enumerate(cells)}
     adr = {c: (e.obj_qadr[e.obj_id(f"i{k:02d}")], m.body(f"i{k:02d}").dofadr[0]) for k, c in enumerate(cells)}
     away = [c for c in cells]
@@ -144,7 +192,8 @@ def stock(cells, order, folder, tag, slip, front, kind="nominal", save=None):
     e.step, busy, phase, robot = step, [], "", set(map(int, e._robot_geoms))
     bodies = {m.body(f"i{k:02d}").id for k in range(len(cells))}
     for n in reversed(range(len(order))):
-        c, plan = tuple(order[n]), steps_of(folder / f"{tag}unload{n:02d}.npz")[0]
+        c = tuple(order[n])
+        plan = paths[c] if paths else steps_of(folder / f"{tag}unload{n:02d}.npz")[0]
         p, name = {k: v for k, v in plan}, f"i{cells.index(c):02d}"
         before = {q: e.obj_pos(f"i{cells.index(q):02d}").copy() for q in cells if q not in away}
         start = p["lift_carry"][-1] if front else p["carry_out"][-1]
@@ -161,8 +210,9 @@ def stock(cells, order, folder, tag, slip, front, kind="nominal", save=None):
         away.remove(c)
         a, v = adr[c]
         quat = np.zeros(4)
-        mujoco.mju_mat2Quat(quat, (R1 @ R0.T).ravel())
-        e.data.qpos[a:a + 3], e.data.qpos[a + 3:a + 7] = x1 + R1 @ (R0.T @ (home[c] - slip.get(c, 0) - x0)), quat
+        turn, shift = (hand[c][3], np.array(hand[c][:3])) if hand else (0.0, np.zeros(3))
+        mujoco.mju_mat2Quat(quat, (R1 @ R0.T @ [[np.cos(turn), -np.sin(turn), 0], [np.sin(turn), np.cos(turn), 0], [0, 0, 1]]).ravel())
+        e.data.qpos[a:a + 3], e.data.qpos[a + 3:a + 7] = x1 + R1 @ (R0.T @ (home[c] - slip.get(c, 0) - x0) + shift), quat
         e.data.qpos[e.grip_qadr] = e._finger_q(p["open"])
         e.q_cmd = start.copy()
         e.data.ctrl[e.act_arm] = e.q_cmd
@@ -189,6 +239,7 @@ def stock(cells, order, folder, tag, slip, front, kind="nominal", save=None):
         busy.clear()
         if not ok:
             break
+    del e.step
     for r in rows:
         r["xy"] = [round(float(v), 5) for v in e.obj_pos(f"i{cells.index(r['cell']):02d}")[:2]]
     if save and len(rows) == len(cells) and rows[-1]["ok"]:
@@ -279,6 +330,7 @@ if __name__ == "__main__":
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--load", action="store_true", help="execute the loading sequence into an empty shelf")
     ap.add_argument("--save", type=Path, help="--load: file for the full settled state")
+    ap.add_argument("--moves", type=int, help="most other items a request may handle")
     ap.add_argument("--state", type=Path, help="start from copies of a --save state")
     ap.add_argument("--inventory", default="nominal", help="a name from sim.scenes, or a JSON list of object records in the order of the cells")
     a = ap.parse_args()
@@ -303,7 +355,7 @@ if __name__ == "__main__":
     else:
         placed = a.placed and {tuple(r["cell"]): r["xy"] for r in map(json.loads, a.placed.read_text().splitlines())}
         with get_context("spawn").Pool(min(a.workers, 8)) as pool:
-            rows = pool.map(run, [(cells, t, file(t), placed, a.inventory, a.state) for t in cells], chunksize=1)
+            rows = pool.map(partial(run, moves=a.moves), [(cells, t, file(t), placed, a.inventory, a.state) for t in cells], chunksize=1)
         a.out.write_text("".join(json.dumps(r) + "\n" for r in rows))
         for r in rows:
             print(r["target"], r["relocations"], "ok" if r["ok"] else "FAIL", r["worst_offset_mm"], [(s["item"], s["to"], s["ok"], s["max_moved_mm"], s["tilt_until_out"], s["back_in_mm"]) for s in r["steps"]], "strict", r["strict"], *r["reasons"])

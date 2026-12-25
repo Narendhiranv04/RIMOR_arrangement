@@ -614,6 +614,7 @@ def bench(folder, routes, margin, inventory, limit, layout, out=0.03, shuffle=No
         def __init__(self):
             self.arm, self.last, self.placed, self.inventory = Arm(), None, {}, inventory
             self.limit, self.t0, self.exit, self.mix = limit or float("inf"), 0, out, None if shuffle is None else np.random.default_rng(shuffle)
+            self.full, self.creep, self.counts = None, 0.0, None
             self.margin, self.outline, self.tables, self.judge = max(0.005, margin - 0.002), hands(), {}, self
             self.M, self.make = Moves(json.load(open(routes))["routes"]), lambda k: Tables(k, self.outline)
             self.at = [-1] * 36

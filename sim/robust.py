@@ -46,6 +46,8 @@ def strict(row):
 def reasons(row):
     """Why the historic score failed the request: one record per failed test, empty if it passed."""
     out = []
+    if row.get("allowed") is not None and row["relocations"] > row["allowed"]:
+        out.append(dict(step=None, item=list(row["target"]), why="over_budget", value=[row["relocations"], row["allowed"]]))
     for n, s in enumerate(row["steps"]):
         if s["ok"]:
             continue
@@ -118,12 +120,36 @@ def boot(values, seed=0, times=10000, level=0.95):
     return [round(float(x), 3) for x in np.quantile(m, [(1 - level) / 2, (1 + level) / 2])]
 
 
-def summary(rows, least):
-    """Counts per set and arm. least: cell key -> relocations in the saved plan."""
-    out = {}
+def counts_of(lay):
+    """cell key -> relocations of the archived plan: `executed` for mixed layouts, `least` for uniform ones. Every item needs one."""
+    got = {",".join(k.strip("()").split(", ")): v for k, v in (lay.get("executed") or lay.get("least") or {}).items()}
+    cells = [key_of(c) for c in lay["layout"]]
+    if len(set(cells)) != len(cells) or sorted(got) != sorted(cells):
+        raise ValueError("the layout names a cell twice, or its counts do not cover exactly its cells")
+    return got
+
+
+def chosen(only, cells):
+    """The targets asked for, which must be in the layout."""
+    if only is not None and only not in map(key_of, cells):
+        raise ValueError(f"no item at {only} in this layout")
+    return [c for c in cells if only in (None, key_of(c))]
+
+
+def summary(rows, least, planned=None):
+    """Counts per set and arm. least: cell key -> relocations in the saved plan; it names every target. A target or a draw that is
+    missing makes the draw unfinished. planned: set -> number of draws that should exist."""
+    out, seen = {}, set()
+    for r in rows:
+        k = r["set"], r["arm"], r["draw"], key_of(r["target"])
+        if k in seen:
+            raise ValueError(f"two rows for {k}")
+        if k[3] not in least:
+            raise ValueError(f"no item at {k[3]} in this layout")
+        seen.add(k)
     for name in sorted({(r["set"], r["arm"]) for r in rows}):
         mine = [r for r in rows if (r["set"], r["arm"]) == name]
-        draws, targets = sorted({r["draw"] for r in mine}), sorted({key_of(r["target"]) for r in mine})
+        draws, targets = sorted({r["draw"] for r in mine} | set(range((planned or {}).get(name[0], 0)))), sorted(least)
         ok = {(r["draw"], key_of(r["target"])): r for r in mine}
         whole = [d for d in draws if all((d, t) in ok for t in targets)]       # only complete draws are counted
         table = np.array([[ok[d, t]["ok"] for t in targets] for d in whole], float).reshape(len(whole), len(targets))
@@ -148,7 +174,8 @@ def summary(rows, least):
         out["/".join(name)] = rec
     for s in sorted({r["set"] for r in rows}):                                  # paired: same draws, same requests
         a, b = ({(r["draw"], key_of(r["target"])): r["ok"] for r in rows if (r["set"], r["arm"]) == (s, x)} for x in ("frozen", "replan"))
-        both = sorted(set(a) & set(b))
+        full = [{d for d, _ in x if all((d, t) in x for t in least)} for x in (a, b)]                              # complete draws of both only
+        both = sorted(k for k in set(a) & set(b) if k[0] in full[0] & full[1])
         if both:
             d = [np.mean([float(b[k]) - float(a[k]) for k in both if k[0] == n]) for n in sorted({k[0] for k in both})]
             out[f"{s}/replan minus frozen"] = dict(pairs=len(both), draws=len(d), mean=round(float(np.mean(d)), 3), ci=boot(d),
@@ -160,14 +187,18 @@ def summary(rows, least):
 G = {}
 
 
-def start(cells, tables, margin, moves, kind, limit):
+def start(cells, tables, margin, moves, kind, limit, routes=None):
     from .arm import CELLS
     from .reach import XY
     assert np.allclose([centre(c) for c in CELLS], XY, atol=1e-9)
     G.update(cells=cells, kind=kind, moves=moves)
     if tables:
-        from . import witness
-        witness.init(tables, margin, moves, None, kind, limit)
+        if routes:                                                             # items of several classes need the tables and lists of sim.mixed
+            from . import mixed
+            mixed.start(tables, routes, margin, kind, limit, cells)
+        else:
+            from . import witness
+            witness.init(tables, margin, moves, None, kind, limit)
 
 
 def one(job):
@@ -187,7 +218,7 @@ def one(job):
                 why = "error" if "error" in rec else "time_limit" if rec.get("time_limit") else "no_plan_found"
                 return dict(row, ok=False, strict=None, reasons=[dict(step=None, item=list(target), why=why, value=rec.get("error"))], cpu_s=round(time.process_time() - t0, 1))
             np.savez_compressed(file, **{f"{i}_{n:02d}_{ph}": np.asarray(0.0 if v is None else v, np.float32) for i, plan in enumerate(steps) for n, (ph, v) in enumerate(plan)})
-        r = run((cells, target, file, placed, G["kind"]), states=False)
+        r = run((cells, target, file, placed, G["kind"]), states=False, moves=G["moves"])
         return {**row, **r, "cpu_s": round(time.process_time() - t0, 1)}
     except Exception:
         import traceback
@@ -211,12 +242,12 @@ def choose(job):
             continue
         tmp = file.with_suffix(f".try{v}.npz")
         np.savez_compressed(tmp, **{f"{i}_{n:02d}_{ph}": np.asarray(0.0 if x is None else x, np.float32) for i, plan in enumerate(steps) for n, (ph, x) in enumerate(plan)})
-        exact, got = run((cells, target, tmp, {}, G["kind"]), gaps=False, states=False), []
+        exact, got = run((cells, target, tmp, {}, G["kind"]), gaps=False, states=False, moves=G["moves"]), []
         if exact["ok"]:
             for shelf in shelves:                                               # give up once it cannot beat the best
                 if sum(got) + len(shelves) - len(got) <= best[0]:
                     break
-                got.append(run((cells, target, tmp, {tuple(map(int, c.split(","))): xy for c, xy in shelf.items()}, G["kind"]), gaps=False, states=False)["ok"])
+                got.append(run((cells, target, tmp, {tuple(map(int, c.split(","))): xy for c, xy in shelf.items()}, G["kind"]), gaps=False, states=False, moves=G["moves"])["ok"])
         rows.append(dict(plan=v, ok=exact["ok"], exit=B.exit, moves=rec["moves"], served=sum(got), tried_on=len(got)))
         if exact["ok"] and sum(got) > best[0]:
             best = sum(got), v
@@ -268,6 +299,7 @@ if __name__ == "__main__":
     ap.add_argument("--tag", default="")
     ap.add_argument("--keep", default="", help="choose: tag of the paths in --traces that stay where no plan could be chosen")
     ap.add_argument("--tables")
+    ap.add_argument("--mixed-routes", help="route lists of sim.mixed, for planning with a mixed inventory")
     ap.add_argument("--margin", type=float, default=0.008)
     ap.add_argument("--moves", type=int, default=3)
     ap.add_argument("--tries", type=int, default=8, help="choose: plans per request")
@@ -285,6 +317,9 @@ if __name__ == "__main__":
         raise SystemExit
     lay = json.load(open(a.layout))
     cells = [tuple(c) for c in lay["layout"]]
+    wanted = chosen(a.only, cells)
+    if a.do in ("replan", "choose") and (a.inventory == "nominal") == bool(a.mixed_routes):
+        ap.error("--mixed-routes belongs to mixed inventories, and they need it for planning")
     if a.do == "draw":
         from .extract import records
         radii = [o["size"] * (2 ** 0.5 if o["shape"] == "box" else 1) for o in records(a.inventory, len(cells))]
@@ -302,8 +337,7 @@ if __name__ == "__main__":
             print(k, {x: y for x, y in v.items() if x != "draws"}, len(v["draws"]), "draws")
     elif a.do == "report":
         rows = [json.loads(x) for f in a.rows for x in f.read_text().splitlines()]
-        least = {",".join(k.strip("()").split(", ")): v for k, v in lay["least"].items()}
-        r = summary(rows, least)
+        r = summary(rows, counts_of(lay), a.draws and {s: len(v["draws"][:a.first]) for s, v in json.loads(a.draws.read_text()).items() if not a.sets or s in a.sets.split(",")})
         a.out.write_text(json.dumps(dict(r, note=NOTE), indent=1))
         for k, v in r.items():
             print(k, json.dumps({x: y for x, y in v.items() if x != "per_request"}))
@@ -314,8 +348,8 @@ if __name__ == "__main__":
         folder = a.out.parent / (a.out.stem + "_traces")
         folder.mkdir(exist_ok=True)
         done = {json.loads(x)["key"] for x in a.out.read_text().splitlines()} if a.out.exists() else set()
-        jobs = [(key_of(t), t, shelves, folder / f"{a.tag.replace('/', '_')}r{t[0]}c{t[1]}.npz", a.tries) for t in reversed(cells) if key_of(t) not in done and (not a.only or key_of(t) == a.only)]
-        with get_context("spawn").Pool(min(a.workers, 8), start, (cells, a.tables, a.margin, a.moves, a.inventory, a.limit)) as pool, a.out.open("a") as f:
+        jobs = [(key_of(t), t, shelves, folder / f"{a.tag.replace('/', '_')}r{t[0]}c{t[1]}.npz", a.tries) for t in reversed(wanted) if key_of(t) not in done]
+        with get_context("spawn").Pool(min(a.workers, 8), start, (cells, a.tables, a.margin, a.moves, a.inventory, a.limit, a.mixed_routes)) as pool, a.out.open("a") as f:
             for r in pool.imap_unordered(choose, jobs):
                 old = a.traces and a.traces / f"{a.keep.replace('/', '_')}r{r['target'][0]}c{r['target'][1]}.npz"
                 if r["plan"] is None and old and old.exists():                 # nothing chosen: the path of sim.witness stays, and the record says so
@@ -329,10 +363,9 @@ if __name__ == "__main__":
         folder = a.out.parent / (a.out.stem + "_traces")
         folder.mkdir(exist_ok=True)
         saved = lambda s, k, t: a.traces / f"{a.tag.replace('/', '_')}r{t[0]}c{t[1]}.npz" if a.do == "frozen" else folder / f"{s}_{k}_r{t[0]}c{t[1]}.npz"
-        jobs = [(s, k, t, d, saved(s, k, t), a.do) for s, v in sets.items() if not a.sets or s in a.sets.split(",") for k, d in enumerate(v["draws"][:a.first]) for t in cells
-                if not a.only or key_of(t) == a.only]
+        jobs = [(s, k, t, d, saved(s, k, t), a.do) for s, v in sets.items() if not a.sets or s in a.sets.split(",") for k, d in enumerate(v["draws"][:a.first]) for t in wanted]
         jobs = [j for j in jobs if f"{j[0]}/{j[1]}/{j[5]}/{key_of(j[2])}" not in done]
-        with get_context("spawn").Pool(min(a.workers, 3), start, (cells, a.tables if a.do == "replan" else None, a.margin, a.moves, a.inventory, a.limit)) as pool, a.out.open("a") as f:
+        with get_context("spawn").Pool(min(a.workers, 3), start, (cells, a.tables if a.do == "replan" else None, a.margin, a.moves, a.inventory, a.limit, a.mixed_routes)) as pool, a.out.open("a") as f:
             for r in pool.imap_unordered(one, jobs):
                 f.write(json.dumps(r) + "\n"); f.flush()
                 print(r["key"], "ok" if r["ok"] else "FAIL", r.get("relocations"), r["cpu_s"], "s", [(x["step"], x["item"], x["why"], x["value"]) for x in r["reasons"]], flush=True)
