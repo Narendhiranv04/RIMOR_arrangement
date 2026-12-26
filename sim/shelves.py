@@ -164,8 +164,9 @@ def work(job):
     return rec
 
 
-def fill(cells, inventory, order, paths, seeds, out, workers, shift=None, square=True, scale=1.0, rub=None, **more):
-    """Stock one shelf per seed that is not there yet. Returns the new records. A folder holds one kind of shelf only."""
+def fill(cells, inventory, order, paths, seeds, out, workers, shift=None, square=True, scale=1.0, rub=None, run=None, **more):
+    """Stock one shelf per seed that is not there yet. Returns the new records. A folder holds one kind of shelf only. run: a function that does the
+    jobs with workers that are there already."""
     from .identity import source
     from .trials import path_hash
     key = lambda c: "{},{}".format(*c)
@@ -176,11 +177,14 @@ def fill(cells, inventory, order, paths, seeds, out, workers, shift=None, square
     assert not about.exists() or json.loads(about.read_text()) == me, "this folder holds shelves of another setup"
     about.write_text(json.dumps(me))
     jobs, got = [(order, paths, s, shift, square, f) for s in seeds if not (f := out / f"s{s:04d}.json").exists()], []
-    if jobs:
-        with get_context("spawn").Pool(min(workers, len(jobs)), start, (cells, inventory, scale, rub)) as pool:
-            for r in pool.imap_unordered(work, jobs):
-                got.append(r)
-                print(r["seed"], "ok" if r["ok"] else "FAIL", r.get("state"), "largest offset, mm", max(x["off_mm"] for x in r["items"]), r["failed"], r["cpu_s"], "s", flush=True)
+    pool = None if run or not jobs else get_context("spawn").Pool(min(workers, len(jobs)), start, (cells, inventory, scale, rub))
+    try:
+        for r in (run or (pool and pool.imap_unordered) or map)(work, jobs):
+            got.append(r)
+            print(r["seed"], "ok" if r["ok"] else "FAIL", r.get("state"), "largest offset, mm", max(x["off_mm"] for x in r["items"]), r["failed"], r["cpu_s"], "s", flush=True)
+    finally:
+        if pool:
+            pool.terminate()
     return got
 
 

@@ -18,6 +18,7 @@ import hashlib
 import json
 import os
 import time
+from contextlib import nullcontext
 from multiprocessing import get_context
 from pathlib import Path
 
@@ -389,8 +390,8 @@ def replay(job):
     return brief(W["setup"], seed, rec, target, path, r)
 
 
-def replay_all(jobs, setup, shelves, out, workers, seconds=None):
-    """Run what is not in `out` yet. Returns the number of rows added."""
+def replay_all(jobs, setup, shelves, out, workers, seconds=None, run=None):
+    """Run what is not in `out` yet. Returns the number of rows added. run: as in sim.shelves.fill."""
     t0, out = time.time(), Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)
     have = index(rows_of([out]), setup["id"])                                # stops on rows that were made with something else
@@ -399,8 +400,8 @@ def replay_all(jobs, setup, shelves, out, workers, seconds=None):
     todo = {(shelves[j[0]]["stand"], tuple(j[1]), j[2]): j for j in jobs if shelves[j[0]]["ok"]}
     todo = [j for k, j in todo.items() if k not in have]
     if todo:
-        with get_context("spawn").Pool(min(workers, len(todo)), replayer, (setup, shelves)) as pool, out.open("a") as f:
-            for n, r in enumerate(pool.imap_unordered(replay, todo), 1):
+        with nullcontext() if run else get_context("spawn").Pool(min(workers, len(todo)), replayer, (setup, shelves)) as pool, out.open("a") as f:
+            for n, r in enumerate((run or pool.imap_unordered)(replay, todo), 1):
                 f.write(json.dumps(r) + "\n"); f.flush()
                 if n % 100 == 0:
                     print(n, "of", len(todo), round(time.time() - t0), "s", flush=True)
