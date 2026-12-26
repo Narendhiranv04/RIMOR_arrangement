@@ -12,7 +12,8 @@ static inline B code(int w, int c) { static const B K[3] = {1, 1 | (B)1 << 36, 1
 static inline uint64_t cells(B x) { return (uint64_t)(x | x >> 36 | x >> 72) & ALL; }
 #define EACH(k, s) for (uint64_t k##_ = (s), k = 0; k##_ && (k = __builtin_ctzll(k##_), true); k##_ &= k##_ - 1)
 
-struct Model { std::vector<B> way[6][N][N + 1]; };    // [item class = 3 * height + width][from][to, or 36 for out]
+static const int KINDS = 108;                          // 6 item classes, and the same again for each of 17 ways to restrict the approach (sim.direct)
+struct Model { std::vector<B> way[KINDS][N][N + 1]; };    // [item class = 3 * height + width (+ 6 * restriction)][from][to, or 36 for out]
 struct State { B o; int8_t at[N]; };                  // item class by cell, -1 for empty
 struct Step { int8_t from, to; };
 

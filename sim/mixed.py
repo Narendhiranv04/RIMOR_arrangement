@@ -620,6 +620,15 @@ def bench(folder, routes, margin, inventory, limit, layout, out=0.03, shuffle=No
             self.at = [-1] * 36
             for o, c in zip(records(inventory, len(layout)), layout):
                 self.at[CELLS.index(tuple(c))] = kind(o)
+            self.plain, self.shapes = (self.M, list(self.at), {}), [o["shape"] for o in records(inventory, len(layout))]
+
+        def direct(self, model=None, ways=None, near=1):
+            """Handle items only from near the direction they were loaded in. ways: cell number -> yaw; model: sim.direct.Directed. None: no limits."""
+            self.M, self.at, self.toward = self.plain
+            if ways:
+                self.M, self.at = model.use, [k if k < 0 or c not in ways else k + 6 * (ways[c] + 1) for c, k in enumerate(self.at)]
+                self.toward = {f"i{k:02d}": [22.5 * ((ways[q] + i) % 16) for i in sorted(range(-near, near + 1), key=abs)]
+                               for k, c in enumerate(layout) if (q := CELLS.index(tuple(c))) in ways}
 
         def plan(self, s, name, cell, others, goal=None, strict=True):
             k, e = kind(s.objs[name]), s.e

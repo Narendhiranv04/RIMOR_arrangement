@@ -43,6 +43,7 @@ def turned(o, R, az):
 
 class Bench:
     mixed = False                                               # the tables are for the reference cylinder only; see sim.mixed
+    toward = {}                                                 # item -> azimuths (deg) from which the hand may come, best first; see sim.direct
 
     def __init__(self, folder, margin, moves, placed=None, inventory="nominal", limit=None):
         """limit: CPU seconds for one request. Running out is reported as such and says nothing about feasibility."""
@@ -197,11 +198,14 @@ class Bench:
             out.append(best)
         return out[1:]
 
-    def options(self, find, first=None):
-        """Routes in every table and arm branch, first those that end well in front of the shelf. first: tables with small values come first."""
+    def options(self, find, first=None, allowed=None):
+        """Routes in every table and arm branch, first those that end well in front of the shelf. first: tables with small values come first.
+        allowed: only tables of these azimuths, in this order."""
         done, tables = set(), self.R.t if self.mix is None else [self.R.t[k] for k in self.mix.permutation(len(self.R.t))]
         if first:
             tables = sorted(tables, key=first)
+        if allowed is not None:
+            tables = sorted((d for d in tables if d["az"] % 360 in allowed), key=lambda d: allowed.index(d["az"] % 360))
         for pick in range(4):
             for goal in self.goals:
                 for d in tables:
@@ -241,7 +245,7 @@ class Bench:
         for g in grasps.values():
             g["width"] = across(o, stands, g["closing"])
             g["open_width"] = g["width"] + 2 * s.TS.FINGER_CLEARANCE
-        for d, r in self.options(find, (lambda d: turned(o, stands, d["az"])) if self.full is not None else None):
+        for d, r in self.options(find, (lambda d: turned(o, stands, d["az"])) if self.full is not None else None, self.toward.get(name)):
             g = grasps[d["az"], str(d["level"])]
             R, pg, lift = g["R"], np.array(g["position"]), s.TS.CARRY_LIFT
             pg[:2] = e.cell_xy(cell) + self.grip * (pg[:2] - e.cell_xy(cell))
