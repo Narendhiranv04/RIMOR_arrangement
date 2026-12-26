@@ -85,6 +85,22 @@ class Rig:
         return run((self.cells, target, steps, None, self.kind), gaps=False, states=False, shelf=self.s, full=full, moves=moves, **more)
 
 
+def put(rig, xy):
+    """(record, state) of a shelf that no arm stocked: every item upright and at rest at the given place, as in sim.robust."""
+    import mujoco
+    from .replay import capture, fingerprint
+    e = rig.s.e
+    e.reset()
+    rig.rub(1.0)
+    for k, c in enumerate(rig.cells):
+        a = e.obj_qadr[e.obj_id(f"i{k:02d}")]
+        e.data.qpos[a:a + 2] = xy["{},{}".format(*c)]
+    e.data.qvel[:] = 0
+    mujoco.mj_forward(e.model, e.data)
+    full = capture(e)
+    return dict(ok=True, friction=1.0, items=[], failed=None, state=fingerprint(full), cpu_s=0), full
+
+
 def read(folder, split=None):
     """seed -> record, with the state under `full` where the loading succeeded. Fails on a state that is not the recorded one."""
     from .replay import fingerprint
@@ -139,19 +155,29 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--layout", required=True)
     ap.add_argument("--inventory", default="nominal")
-    ap.add_argument("--traces", type=Path, required=True)
+    ap.add_argument("--traces", type=Path)
     ap.add_argument("--tag", default="")
     ap.add_argument("--split", choices=SPLITS, default="practice")
     ap.add_argument("--n", type=int, required=True)
     ap.add_argument("--correct", type=Path, help="write a correction for the shelves in this folder to --out, on top of --shift, and stop")
     ap.add_argument("--shift", type=Path, help="JSON: cell -> metres along the approach")
     ap.add_argument("--swap", type=Path, help="JSON: cell -> file of another path for that loading step, whose last part is followed backwards")
+    ap.add_argument("--draws", type=Path, help="no loading: place the items as in these draws of sim.robust, numbered from the start of the split")
     ap.add_argument("--square", action="store_true", help="hand boxes over with their flat sides against the fingers")
     ap.add_argument("--workers", type=int, default=3)
     ap.add_argument("--out", type=Path, required=True)
     a = ap.parse_args()
     os.nice(15)
     lay = json.load(open(a.layout))
+    if a.draws:
+        rig, all_ = Rig(lay["layout"], a.inventory), [d for v in json.loads(a.draws.read_text()).values() for d in v["draws"]][:a.n]
+        assert len(all_) == a.n
+        a.out.mkdir(parents=True, exist_ok=True)
+        for s, d in zip(SPLITS[a.split], all_):
+            rec, full = put(rig, d)
+            np.save(a.out / f"s{s:04d}.npy", full)
+            (a.out / f"s{s:04d}.json").write_text(json.dumps(dict(rec, seed=s)))
+        raise SystemExit
     cells, order = [tuple(c) for c in lay["layout"]], [tuple(c) for c in lay["unload"]]
     paths = {c: steps_of(a.traces / f"{a.tag.replace('/', '_')}unload{n:02d}.npz")[0] for n, c in enumerate(order)}
     swap = json.loads(a.swap.read_text()) if a.swap else {}

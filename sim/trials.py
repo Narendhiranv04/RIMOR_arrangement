@@ -157,7 +157,7 @@ def recipes(names, least, moves):
             out[f"c{v}"] = dict(state="mean", mix=10 + v, exit=OUT, creep=0.004, counts=[least + 1])
     if "swap" in names:                                                        # single changes to the nominal recipe, to tell the parts of `loaded` apart
         for v in range(3):
-            out[f"d{v}"] = dict(mix=v or None, exit=OUT)
+            out[f"d{v}"] = dict(mix=v or None, exit=OUT, creep=0.004)
             out[f"e{v}"] = dict(mix=v or None, exit=0.03, state="mean")
     return out
 
@@ -213,10 +213,13 @@ def mend(t, cs, rows, shelves, good, least, moves, k):
 
 
 def freeze(lib, shelves, seeds, rows, sets=("a", "all")):
-    """name -> target -> candidate. Only practice results go in. single: the first planned-on-the-mean-shelf path, without any choice."""
+    """name -> target -> candidate. Only practice results go in. one-x0: the first candidate of recipe x, without any choice, or the
+    archived path where that recipe gave none. They tell what planning alone brings: a0 cell centres, d0 with the longer way out and the
+    slide, e0 with the mean practice shelf, b0 with both."""
     out, about = {}, {}
     out["first"] = {t: next(c for c in cs if c["name"] == "first") for t, cs in lib.items()}
-    out["single"] = {t: next((c for c in cs if c["name"] == "b0"), out["first"][t]) for t, cs in lib.items()}
+    for x in sorted({c["name"] for cs in lib.values() for c in cs} & {"a0", "b0", "d0", "e0"}):
+        out[f"one-{x}"] = {t: next((c for c in cs if c["name"] == x), out["first"][t]) for t, cs in lib.items()}
     for k in sets:
         A, C, good = matrix(lib, shelves, seeds, rows, lambda n: n == "first" or n[0] in KINDS[k][1:])
         n = len(good)
