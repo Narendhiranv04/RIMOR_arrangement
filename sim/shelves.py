@@ -79,11 +79,11 @@ class Rig:
             rec.update(state=fingerprint(full), tilt=round(max(float(np.degrees(np.arccos(min(1, e.data.body(n).xmat[8])))) for n in self.s.objs), 3))
         return dict(rec, cpu_s=round(time.process_time() - t0, 1)), full
 
-    def run(self, target, steps, full, factor, moves, **more):
+    def run(self, target, steps, full, factor, moves, gaps=False, **more):
         """One request with the paths `steps`, from a captured state. Scored by sim.replay."""
         from .replay import run
         self.rub(factor)
-        return run((self.cells, target, steps, None, self.kind), gaps=False, states=False, shelf=self.s, full=full, moves=moves, **more)
+        return run((self.cells, target, steps, None, self.kind), gaps=gaps, states=False, shelf=self.s, full=full, moves=moves, **more)
 
 
 def put(rig, xy):

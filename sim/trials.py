@@ -48,7 +48,7 @@ def index(rows):
     out = {}
     for r in rows:
         k = r["state"], tuple(r["target"]), r["path"]
-        if k in out and out[k]["ok"] != r["ok"]:
+        if k in out and any(out[k].get(x) != r.get(x) for x in ("ok", "transfers", "item", "setup")):
             raise Wrong(f"two different results for {k}")
         out[k] = r
     return out
@@ -239,7 +239,7 @@ def mend(t, cs, rows, shelves, good, least, moves, k):
     return out
 
 
-def freeze(lib, shelves, seeds, rows, sets=("a", "all")):
+def freeze(lib, shelves, seeds, rows, sets=("a", "all"), setup=None, moves=None):
     """name -> target -> candidate. Only practice results go in. one-x0: the first candidate of recipe x, without any choice, or the
     archived path where that recipe gave none. They tell what planning alone brings: a0 cell centres, d0 with the longer way out and the
     slide, e0 with the mean practice shelf, b0 with both."""
@@ -248,7 +248,7 @@ def freeze(lib, shelves, seeds, rows, sets=("a", "all")):
     for x in sorted({c["name"] for cs in lib.values() for c in cs} & {"a0", "b0", "d0", "e0"}):
         out[f"one-{x}"] = {t: next((c for c in cs if c["name"] == x), out["first"][t]) for t, cs in lib.items()}
     for k in sets:
-        A, C, good = matrix(lib, shelves, seeds, rows, lambda n: n == "first" or n[0] in KINDS[k][1:])
+        A, C, good = matrix(lib, shelves, seeds, rows, lambda n: n == "first" or n[0] in KINDS[k][1:], setup, moves)
         n = len(good)
         for how, pick in (("alone", choice.alone(A)), ("joint", choice.joint(A, n))):
             out[f"{how}-{k}"] = {t: C[t][p] for t, p in pick.items()}
@@ -376,9 +376,14 @@ def perfect(cs, t, shelves, good, rows):
     return min(got, default=None)
 
 
-def matrix(lib, shelves, seeds, rows, names=None):
-    """target -> [(bits of shelves served, relocations)], and the records, for the shelves that were stocked. Unknown rows raise."""
+def matrix(lib, shelves, seeds, rows, names=None, setup=None, moves=None):
+    """target -> [(bits of shelves served, relocations)], and the records, for the shelves that were stocked. Unknown rows raise, and so
+    do rows of another setup. A row with more than `moves` relocations is a failure."""
     rows, A, C, good = index(rows), {}, {}, [s for s in seeds if shelves[s]["ok"]]
+    if setup and any(r["setup"] != setup for r in rows.values()):
+        raise Wrong("rows of another setup")
+    if moves is not None:
+        rows = {k: dict(r, ok=bool(r["ok"]) and r["transfers"] <= moves) for k, r in rows.items()}
     for t, cs in lib.items():
         cs = [c for c in cs if not names or names(c["name"])]
         full = perfect(cs, t, shelves, good, rows)
@@ -429,7 +434,7 @@ def film(setup, rec, target, file, to):
 if __name__ == "__main__":
     from .shelves import SPLITS, read
     ap = argparse.ArgumentParser()
-    ap.add_argument("do", choices=("make", "score", "repair", "freeze", "online", "test", "report", "film"))
+    ap.add_argument("do", choices=("make", "score", "repair", "freeze", "online", "test", "report", "film", "clear"))
     ap.add_argument("--request", help="film: seed,row,column; --only names the policy")
     ap.add_argument("--setup", required=True)
     ap.add_argument("--recipes", default="nominal,loaded")
@@ -517,11 +522,25 @@ if __name__ == "__main__":
         a.out.parent.mkdir(parents=True, exist_ok=True)
         a.out.write_text(json.dumps(dict(policies=dict(replan=dict(shelves=got)), setup=S["id"], split=a.split, n=a.n), indent=1))
     elif a.do == "freeze":
-        P = freeze(library(a.lib), shelves, seeds, rows_of(a.rows), a.recipes.split(","))
+        P = freeze(library(a.lib), shelves, seeds, rows_of(a.rows), a.recipes.split(","), S["id"], S["moves"])
         a.out.parent.mkdir(parents=True, exist_ok=True)
         a.out.write_text(json.dumps(dict(P, setup=S["id"], split=a.split, n=a.n), indent=1))
         for k, v in P["practice"].items():
             print(k, v)
+    elif a.do == "clear":                                                      # least sampled clearance of every request of a policy, on the first n shelves
+        from .replay import steps_of
+        from .shelves import Rig
+        rig, out = Rig(targets, S["inventory"]), []
+        for s in seeds:
+            for q, t, c in paths_in(json.loads(a.policies.read_text())["policies"][a.only])[0]:
+                if q in (None, s) and shelves[s]["ok"]:
+                    r = rig.run(t, steps_of(c["file"]), shelves[s]["full"], shelves[s]["friction"], S["moves"], stop=True, gaps=True)
+                    near = lambda what: min((g[0] for x in r["steps"] for k, g in x["dense"]["gap_mm"].items() if g and k.endswith(what)), default=None)
+                    out.append(dict(seed=s, target=t, ok=r["ok"], bystander_mm=near("bystander"), shelf_mm=near("shelf")))
+        a.out.write_text(json.dumps(out))
+        for k in ("bystander_mm", "shelf_mm"):
+            v = [20.0 if x[k] is None else x[k] for x in out if x["ok"]]
+            print(k, "least", min(v), "median", float(np.median(v)), "below 0:", sum(x < 0 for x in v), "below 1 mm:", sum(x < 1 for x in v), "of", len(v), "(20 stands for 20 or more)")
     elif a.do == "film":
         s, *t = map(int, a.request.split(","))
         c = paths_in(json.loads(a.policies.read_text())["policies"][a.only])[0]

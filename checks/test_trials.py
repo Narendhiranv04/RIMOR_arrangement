@@ -140,6 +140,15 @@ class Trials(unittest.TestCase):
                 with self.assertRaises(Wrong):
                     matrix(more, SHELVES, range(3), r)
 
+    def test_matrix_checks_the_rows(self):
+        lib = {t: [dict(name="a0", path=POLICY[t], transfers=1)] for t in T}
+        self.assertEqual(matrix(lib, SHELVES, range(3), rows(), setup="S", moves=0)[0][(1, 1)], [(0, 1)])       # over the limit is a failure
+        with self.assertRaises(Wrong):
+            matrix(lib, SHELVES, range(3), rows(), setup="another")
+        for change in (dict(ok=False), dict(transfers=2), dict(item="i99")):
+            with self.assertRaises(Wrong):
+                index(rows() + [dict(rows()[0], **change)])
+
     def test_a_path_per_shelf(self):
         policy = {s: {t: None if (s, t) == (1, (1, 1)) else p for t, p in POLICY.items()} for s in SHELVES}
         targets, x = self.ask(rows(), policy=policy)                          # no plan within the time limit is a failure, not unknown
