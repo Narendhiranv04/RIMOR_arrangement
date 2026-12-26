@@ -28,18 +28,18 @@ from .trials import OUT, CELL, Wrong, freeze, index, library, limit_ways, make, 
 SCALE, STAGES, SEEDS = 2.0, (12, 24, 36), 40             # practice shelves of the arms: pose errors, how many, first seed
 WIDE = 0.006                                            # m further open on each side than the source, in every arm: a box that landed aside is not hit on the way in
 FIRST = 4                                               # shelves every new loading plan is tried on before the others
-RECIPES = (("t0", dict(state="mean", exit=OUT, creep=0.004, grip=1, wide=WIDE, way="all")), ("t1", dict(state="mean", mix=1, exit=OUT, creep=0.004, grip=0.5, wide=WIDE, way="all")),
-           ("u0", dict(state="mean", exit=OUT, creep=0.004, grip=1, wide=WIDE, way="box")), ("v0", dict(state="mean", exit=OUT, creep=0.004, grip=1, wide=WIDE, way="soft")),
-           ("v1", dict(state="mean", mix=1, exit=OUT, creep=0.004, grip=0.5, wide=WIDE, way="soft")),
-           ("w0", dict(state="mean", exit=OUT, creep=0.004, grip=1, wide=WIDE)))
-OLD = tuple((n, dict(state="mean", mix=m, exit=OUT, creep=0.004, grip=g)) for n, m, g in (("b0", None, 1), ("b1", None, 0), ("b2", 1, 0.5), ("b3", 2, 1)))      # arm A: the recipes of the last phase
+PLAN = dict(state="mean", exit=OUT, creep=0.004, grip=1)
+# the first for every item, the others only while an item has no path at all. Then come repairs on the shelves that defeat the best path (sim.trials.mend)
+RECIPES = tuple((n, dict(PLAN, wide=WIDE, **how)) for n, how in (("t0", dict(way="all")), ("t1", dict(way="box", mix=1)), ("t2", dict(way="soft", mix=2)), ("t3", dict(limit=600))))
+OLD = tuple((n, dict(PLAN, **how)) for n, how in (("b0", {}), ("b1", dict(grip=0)), ("b2", dict(mix=1, grip=0.5)), ("b3", dict(limit=600))))                  # arm A: as in the last phase
+ROUNDS = 2                                              # of repair, before more practice shelves are stocked
 
 
 class Purse:
     """What has been spent, kept in a file so that a stopped run goes on with the same sum."""
 
     def __init__(self, file, limit):
-        self.file, self.limit = file, limit
+        self.file, self.limit, self.mine = file, limit, 0.0             # mine: paid by this process for itself
         self.log = json.loads(file.read_text()) if file.exists() else []
 
     def pay(self, what, seconds):
@@ -148,8 +148,9 @@ def on_trial(crew, cells, order, ways, folder):
 
 def found(a, base, purse):
     """Arm 0: the starting setup of an inventory. The layouts of sim.mixed search are tried from the best score on, the seed deciding between
-    equals; the first that can be stocked is taken. base: a setup with the tables and route lists. Loading directions are those the paths happen to have."""
+    equals; the first that can be stocked and for which every item gets a path is taken. base: a setup with the tables and route lists. Loading directions are those the paths happen to have."""
     from .direct import approach_of
+    from .shelves import read
     for n, w in enumerate(sorted(json.loads(a.search.read_text()), key=lambda w: (w["score"], w["seed"]))):
         folder = a.out / f"try{n}"
         folder.mkdir(parents=True, exist_ok=True)
@@ -158,10 +159,16 @@ def found(a, base, purse):
         (folder / "S.json").write_text(json.dumps(dict(keep, name=w["inventory"], inventory=w["inventory"], layout_file=str(folder / "L.json"))))
         S = setup_of(folder / "S.json")
         cells, crew = [tuple(c) for c in S["layout"]], Crew(S, purse, a.workers)
-        paths, bad, _ = on_trial(crew, cells, [tuple(c) for c in S["unload"]], {}, folder)
+        paths, bad, k = on_trial(crew, cells, [tuple(c) for c in S["unload"]], {}, folder)
+        none, shelves = [], {}
+        if not bad:
+            shelves = read(folder / f"shelves{k}", "practice")
+            none = improve(S, folder / "lib", shelves, folder / "rows.jsonl", purse, crew, OLD, 0, 0)
         crew.close()
-        print("layout", n, "seed", w["seed"], w["score"], "not loaded:", bad, "spent", round(purse.spent), flush=True)
-        if not bad and purse.left > 0:
+        print("layout", n, "seed", w["seed"], w["score"], "not loaded:", bad, "no path:", none, "spent", round(purse.spent), flush=True)
+        if not bad and not none and purse.left > 0:
+            policy, served = choose(S, folder / "lib", shelves, folder / "rows.jsonl", (FIRST,))
+            (a.out / "A.json").write_text(json.dumps(dict(policies=dict(known=policy), practice=served)))
             (a.out / "loading").mkdir(exist_ok=True)
             for c, p in paths.items():
                 store(a.out / "loading" / f"r{c[0]}c{c[1]}.npz", [p], dict(target=c, name="load"))
@@ -169,7 +176,7 @@ def found(a, base, purse):
             (a.out / "S.json").write_text(json.dumps(dict(keep, name=w["inventory"], inventory=w["inventory"], layout_file=str(folder / "L.json"), loading=str(a.out / "loading"),
                                                           directions={key_of(c): approach_of(round(v / 22.5) % 16) for c, v in az.items()})))
             return
-    raise SystemExit("no layout of the search can be stocked")
+    raise SystemExit("no layout of the search can be stocked and served")
 
 
 def arrange(a, base, purse):
@@ -187,6 +194,7 @@ def arrange(a, base, purse):
         M.banned = banned
         best = min((search(M, kinds, [True] * len(objs), start, [FREE] * len(objs), base["moves"], a.evals, s, "fixed" if a.arm == "D" else "cells") for s in range(a.searches)), key=lambda g: g[0])
         purse.pay("search", time.process_time() - t0)
+        purse.mine += time.process_time() - t0
         L = dict(record(M, objs, kinds, best[1], best[2], base["moves"]), inventory=base["inventory"], predicted=None)
         away = [[key_of(o), key_of(n)] for o, n in zip(base["layout"], L["layout"]) if tuple(o) != tuple(n)]
         print("layout", tries, best[0], "moved:", away, flush=True)
@@ -215,9 +223,9 @@ def arrange(a, base, purse):
     raise SystemExit("budget spent before a layout could be stocked")
 
 
-def improve(S, lib, shelves, rows_file, purse, crew, recipes, first, group=12):
-    """Candidates by recipe, then repair, scored on the practice shelves. The budget ends it, or a perfect path for every
-    item. first: number of the first repair round. True if every item has such a path."""
+def improve(S, lib, shelves, rows_file, purse, crew, recipes, first, rounds, group=12):
+    """Candidates by recipe, then repair, scored on the practice shelves. The budget ends it, or a perfect path for every item. first: number of the
+    first repair round. rounds: how many, at most. Returns the items without any path after the recipes."""
     good = [s for s in sorted(shelves) if shelves[s]["ok"]]
     states = {s: shelves[s]["full"] for s in good}
     from .shelves import Rig
@@ -255,11 +263,14 @@ def improve(S, lib, shelves, rows_file, purse, crew, recipes, first, group=12):
             for r in crew.run(make, jobs[k:k + group], lambda j: dict(states={j[2]["state"]: states[j[2]["state"]]})):
                 print("path", r["target"], r["name"], r["path"], r.get("transfers"), (r["why"] or "")[-150:], r["cpu_s"], "s", flush=True)
     score()
-    for name, how in recipes:
-        planned([(t, name, how, file(t, name)) for t in open_targets()[0]])
+    for n, (name, how) in enumerate(recipes):
+        planned([(t, name, how, file(t, name)) for t in (open_targets()[0] if n == 0 else [t for t in targets if t not in library(lib)])])
         score()
-        print(name, "without a perfect path:", open_targets()[0], "spent", round(purse.spent), flush=True)
-    for k in range(first, first + 10):
+        print(name, "without a path:", [t for t in targets if t not in library(lib)], "without a perfect path:", open_targets()[0], "spent", round(purse.spent), flush=True)
+    none = [t for t in targets if t not in library(lib)]
+    if none and rounds == 0:
+        return none
+    for k in range(first, first + rounds):
         left, L, rows = open_targets()
         if not left or purse.left <= 0:
             break
@@ -274,17 +285,17 @@ def improve(S, lib, shelves, rows_file, purse, crew, recipes, first, group=12):
         planned(jobs)
         score()
         print("repair", k, "without a perfect path:", open_targets()[0], "spent", round(purse.spent), flush=True)
-    return not open_targets()[0]
+    return none
 
 
-def choose(S, lib, shelves, rows_file):
+def choose(S, lib, shelves, rows_file, stages=STAGES):
     """One path per item: the one that serves most practice shelves among those with all rows, fewer relocations and then the name first. If the
     budget ended before any path had seen all shelves, those of the last complete stage count. An item without any such path has none, and its
     requests count as failures."""
     rows, out, served = index(rows_of([rows_file]), S["id"]), {}, []
     L = library(lib)
     for t in map(tuple, S["layout"]):
-        for n in sorted(STAGES, reverse=True):
+        for n in sorted(stages, reverse=True):
             good = [s for s in sorted(shelves)[:n] if shelves[s]["ok"]]
             cs = [(sum(r["ok"] and r["transfers"] <= S["moves"] for r in got), -c["transfers"], c) for c in L.get(t, []) if len(shelves) >= n and all(got := [rows.get((shelves[s]["stand"], t, c["path"])) for s in good])]
             best = max(cs, key=lambda x: x[:2], default=None)
@@ -295,61 +306,97 @@ def choose(S, lib, shelves, rows_file):
     return out, served
 
 
-if __name__ == "__main__":
+def seed(S, lib, known, old, arm):
+    """Paths that the starting layout has, for the items that still stand where they did. Whether they still work, the practice shelves say."""
+    from .replay import steps_of
+    for k, c in enumerate(S["layout"]):
+        p = known.get(key_of(c)) if tuple(c) == tuple(old[k]) else None
+        for name, more in (("a_known", 0), ("a_wide", WIDE))[:1 if arm == "A" else 2]:
+            f = lib / f"r{c[0]}c{c[1]}" / f"{name}.npz"
+            if p and not f.with_suffix(".json").exists():
+                f.parent.mkdir(parents=True, exist_ok=True)
+                store(f, wider(steps_of(p["file"]), more), dict(target=c, name=name, cpu_s=0))
+
+
+def take(a, S, purse):
+    """Arms D and C: a layout that can be stocked. Its setup goes to S.json, so that a stopped run finds it again."""
+    from .replay import steps_of
+    if not (a.out / "S.json").exists():
+        new, paths, trial, crew = arrange(a, S, purse)
+        home = trial.parent / "used"
+        home.mkdir(exist_ok=True)
+        for c, p in paths.items():
+            store(home / f"r{c[0]}c{c[1]}.npz", [p], dict(target=c, name="load"))
+        keep = {k: v for k, v in new.items() if k not in ("layout", "unload", "least", "id")}
+        (a.out / "S.json").write_text(json.dumps(dict(keep, loading=str(home), trial=str(trial))))
+    else:
+        crew = None
+    new = setup_of(a.out / "S.json")
+    return new, {tuple(c): steps_of(Path(new["loading"]) / f"r{c[0]}c{c[1]}.npz")[-1] for c in new["layout"]}, Path(new["trial"]), crew
+
+
+def improved(a, S, purse, known):
+    """The whole of an arm after the starting layout is known. Returns what was frozen."""
+    from .direct import FREE, yaw_of
+    from .mixed import CELLS
     from .replay import steps_of
     from .shelves import SPLITS, fill, read
+    start, recipes = S["layout"], OLD if a.arm == "A" else RECIPES
+    while True:
+        if a.arm in "AB":
+            paths, trial, crew, home = {tuple(c): steps_of(Path(S["loading"]) / f"r{c[0]}c{c[1]}.npz")[-1] for c in S["layout"]}, a.out / "shelves", None, a.out
+        else:
+            S, paths, trial, crew = take(a, S, purse)
+            home = trial.parent
+        cells, order = [tuple(c) for c in S["layout"]], [tuple(c) for c in S["unload"]]
+        crew, lib, rows = crew or Crew(S, purse, a.workers), home / "lib", home / "rows.jsonl"
+        seed(S, lib, known, start, a.arm)
+        again = False
+        for k, n in enumerate(STAGES):
+            if k and purse.left <= 0:
+                break
+            fill(cells, S["inventory"], order, paths, SPLITS["practice"][SEEDS:SEEDS + n], trial, 0, square=True, scale=SCALE, run=crew.run)
+            shelves = read(trial, "practice")
+            print("stocked", sum(x["ok"] for x in shelves.values()), "of", len(shelves), "spent", round(purse.spent), flush=True)
+            if k == 0 and a.arm in "DC":
+                none = improve(S, lib, shelves, rows, purse, crew, recipes, 0, 0)
+                if none and purse.left > purse.limit / 2:                       # no path for an item: not a proof, but this layout is given up while there is time for another
+                    log, i = json.loads((a.out / "arrange.json").read_text()), {c: i for i, c in enumerate(cells)}
+                    log[-1]["banned"] += [[i[c], CELLS.index(c), d] for c in none for d in ([yaw_of(S["directions"][key_of(c)])] if a.arm == "D" else range(FREE + 1))]
+                    log[-1]["no_path"] = [key_of(c) for c in none]
+                    (a.out / "arrange.json").write_text(json.dumps(log))
+                    (a.out / "S.json").unlink()
+                    print("given up: no path for", none, flush=True)
+                    again = True
+                    break
+            improve(S, lib, shelves, rows, purse, crew, recipes, 10 * k, ROUNDS if k < len(STAGES) - 1 else 10)
+        crew.close()
+        if not again:
+            break
+        S = setup_of(a.base)
+    policy, served = choose(S, lib, shelves, rows)
+    return dict(policies={a.arm: policy}, setup=S["id"], practice=served, loaded=[sum(x["ok"] for x in shelves.values()), len(shelves)])
+
+
+if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--base", required=True, help="the setup of the starting layout. `loading`: folder with one loading path per cell")
     ap.add_argument("--arm", choices="0ABCD", required=True)
     ap.add_argument("--budget", type=float, required=True, help="CPU seconds")
     ap.add_argument("--search", type=Path, help="0: the output of sim.mixed search")
-    ap.add_argument("--known", type=Path, help="A, B: policy file with paths of the starting layout that may be used as well")
+    ap.add_argument("--known", type=Path, help="policy file with paths of the starting layout. An arm may use them for the items that stay in their cells")
     ap.add_argument("--evals", type=int, default=25000)
     ap.add_argument("--searches", type=int, default=3)
-    ap.add_argument("--workers", type=int, default=6)
+    ap.add_argument("--workers", type=int, default=3)
     ap.add_argument("--out", type=Path, required=True)
     a = ap.parse_args()
     os.nice(15)
     a.out.mkdir(parents=True, exist_ok=True)
-    S, purse, crew = setup_of(a.base), Purse(a.out / "purse.json", a.budget), None
+    S, purse = setup_of(a.base), Purse(a.out / "purse.json", a.budget)
     if a.arm == "0":
         found(a, S, purse)
         raise SystemExit
-    if a.arm in "AB":
-        cells, order, trial = [tuple(c) for c in S["layout"]], [tuple(c) for c in S["unload"]], a.out / "shelves"
-        paths = {c: steps_of(Path(S["loading"]) / f"r{c[0]}c{c[1]}.npz")[-1] for c in cells}
-        lib = a.out / "lib"
-        if a.known and not lib.exists():
-            for t, c in next(iter(json.loads(a.known.read_text())["policies"].values())).items():
-                r, q = t.split(",")
-                (lib / f"r{r}c{q}").mkdir(parents=True)
-                for name, more in (("a_known", 0), ("a_wide", WIDE)):
-                    store(lib / f"r{r}c{q}" / f"{name}.npz", wider(steps_of(c["file"]), more), dict(target=(int(r), int(q)), name=name, cpu_s=0))
-    elif (a.out / "S.json").exists():                                           # a stopped run
-        S = setup_of(a.out / "S.json")
-        paths, trial = {tuple(c): steps_of(a.out / "loading" / f"r{c[0]}c{c[1]}.npz")[-1] for c in S["layout"]}, Path(S["trial"])
-        lib, cells, order = a.out / "lib", [tuple(c) for c in S["layout"]], [tuple(c) for c in S["unload"]]
-    else:
-        S, paths, trial, crew = arrange(a, S, purse)
-        lib, cells, order = a.out / "lib", [tuple(c) for c in S["layout"]], [tuple(c) for c in S["unload"]]
-        (a.out / "loading").mkdir(exist_ok=True)
-        for c, p in paths.items():
-            store(a.out / "loading" / f"r{c[0]}c{c[1]}.npz", [p], dict(target=c, name="load"))
-        keep = {k: v for k, v in S.items() if k not in ("layout", "unload", "least", "id")}
-        (a.out / "S.json").write_text(json.dumps(dict(keep, loading=str(a.out / "loading"), trial=str(trial))))
-        S = setup_of(a.out / "S.json")
-    if crew is None or crew.setup["id"] != S["id"]:
-        crew = Crew(S, purse, a.workers)
-    for k, n in enumerate(STAGES):
-        if k and purse.left <= 0:
-            break
-        fill(cells, S["inventory"], order, paths, SPLITS["practice"][SEEDS:SEEDS + n], trial, a.workers, square=True, scale=SCALE, run=crew.run)
-        shelves = read(trial, "practice")
-        print("stocked", sum(x["ok"] for x in shelves.values()), "of", len(shelves), "spent", round(purse.spent), flush=True)
-        if not improve(S, lib, shelves, a.out / "rows.jsonl", purse, crew, OLD if a.arm == "A" else RECIPES, 10 * k):
-            break
-    crew.close()
-    purse.pay("main process", time.process_time() - sum(t for w, t in purse.log if w == "search"))
-    policy, served = choose(S, lib, shelves, a.out / "rows.jsonl")
-    (a.out / "policy.json").write_text(json.dumps(dict(policies={a.arm: policy}, setup=S["id"], practice=served, loaded=[sum(x["ok"] for x in shelves.values()), len(shelves)], spent=round(purse.spent), budget=a.budget), indent=1))
-    print("frozen", a.arm, "served on practice", served, "spent", round(purse.spent), "of", a.budget, flush=True)
+    P = improved(a, S, purse, next(iter(json.loads(a.known.read_text())["policies"].values())) if a.known else {})
+    purse.pay("main process", time.process_time() - purse.mine)
+    (a.out / "policy.json").write_text(json.dumps(dict(P, spent=round(purse.spent), budget=a.budget), indent=1))
+    print("frozen", a.arm, "served on practice", P["practice"], "spent", round(purse.spent), "of", a.budget, flush=True)

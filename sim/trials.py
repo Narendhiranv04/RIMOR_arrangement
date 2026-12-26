@@ -304,12 +304,12 @@ def CELL(key):
     return 6 * r + c
 
 
-def plan(target, full, mix=None, exit=0.03, creep=0.0, counts=None, grip=1.0, way=None):
+def plan(target, full, mix=None, exit=0.03, creep=0.0, counts=None, grip=1.0, way=None, limit=None):
     """(steps or None, record) from sim.witness with these settings. An item that stands deeper than its cell may be out of reach at
     its centre; then the hand closes nearer to the centre of the cell."""
     from . import witness
     B, setup, cells = witness.B, W["setup"], [tuple(c) for c in W["setup"]["layout"]]
-    B.full, B.creep, B.counts = full, creep, counts
+    B.full, B.creep, B.counts, B.limit = full, creep, counts, limit or setup.get("limit", LIMIT)
     if way or B.toward:
         limit_ways(way)
     B.mix = np.random.default_rng((mix, *target)) if mix else None
