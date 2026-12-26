@@ -23,21 +23,22 @@ SPLITS = dict(practice=range(0, 100), dev=range(100, 1000), test=range(1000, 200
 VARIES = dict(shared_along=0.0015, along=0.002, across=0.0005, up=0.001, turn=np.radians(2), friction=(0.8, 1.2))   # metres and radians; see variation()
 
 
-def variation(cells, seed):
-    """One shelf: friction factor, and per item (up, across, along, turn). along has a part shared by the whole shelf."""
-    rng, v = np.random.default_rng((20261226, seed)), VARIES
+def variation(cells, seed, scale=1.0):
+    """One shelf: friction factor, and per item (up, across, along, turn). along has a part shared by the whole shelf. scale: all sizes times this."""
+    rng, v = np.random.default_rng((20261226, seed)), {k: x if k == "friction" else scale * x for k, x in VARIES.items()}
     shared, n = rng.normal(0, v["shared_along"]), len(cells)
     along = shared + rng.normal(0, v["along"], n)
-    rows = np.stack([rng.uniform(0, v["up"], n), rng.normal(0, v["across"], n), np.clip(along, -0.008, 0.008), rng.normal(0, v["turn"], n)], 1)
-    return float(rng.uniform(*v["friction"])), {tuple(c): r for c, r in zip(cells, rows)}
+    rows = np.stack([rng.uniform(0, v["up"], n), rng.normal(0, v["across"], n), np.clip(along, -0.008 * scale, 0.008 * scale), rng.normal(0, v["turn"], n)], 1)
+    rub = float(rng.uniform(*v["friction"]))
+    return rub if scale == 1 else 1 + scale * (rub - 1), {tuple(c): r for c, r in zip(cells, rows)}
 
 
 class Rig:
     """One simulator for all shelves of a layout. Every use starts from a captured state and its friction."""
 
-    def __init__(self, cells, kind):
+    def __init__(self, cells, kind, scale=1.0):
         from .replay import make
-        self.cells, self.kind = [tuple(c) for c in cells], kind
+        self.cells, self.kind, self.scale = [tuple(c) for c in cells], kind, scale
         self.s = make(self.cells, kind)
         self.friction = self.s.e.model.geom_friction.copy()
 
@@ -62,7 +63,7 @@ class Rig:
     def load(self, order, paths, seed, shift=None, square=False):
         """(record, captured state or None)"""
         from .replay import capture, fingerprint, stock
-        t0, (factor, hand) = time.process_time(), variation(self.cells, seed)
+        t0, (factor, hand) = time.process_time(), variation(self.cells, seed, self.scale)
         for c, x in (shift or {}).items():
             hand[c] = hand[c] + [0, 0, x, 0]
         for c, x in (self.square(paths) if square else {}).items():
@@ -133,9 +134,9 @@ def slide(cells, kind, paths, shelves):
 RIG = None
 
 
-def start(cells, kind):
+def start(cells, kind, scale):
     global RIG
-    RIG = Rig(cells, kind)
+    RIG = Rig(cells, kind, scale)
 
 
 def work(job):
@@ -164,6 +165,7 @@ if __name__ == "__main__":
     ap.add_argument("--swap", type=Path, help="JSON: cell -> file of another path for that loading step, whose last part is followed backwards")
     ap.add_argument("--draws", type=Path, help="no loading: place the items as in these draws of sim.robust, numbered from the start of the split")
     ap.add_argument("--square", action="store_true", help="hand boxes over with their flat sides against the fingers")
+    ap.add_argument("--scale", type=float, default=1.0, help="all disturbances times this")
     ap.add_argument("--workers", type=int, default=3)
     ap.add_argument("--out", type=Path, required=True)
     a = ap.parse_args()
@@ -190,12 +192,12 @@ if __name__ == "__main__":
             print(c, "along, across, spread (mm)", [round(1000 * x, 1) for x in v[:3]], "of", v[3])
         raise SystemExit
     a.out.mkdir(parents=True, exist_ok=True)
-    me = json.loads(json.dumps(dict(layout=lay["layout"], order=order, inventory=a.inventory, varies=VARIES, shift=a.shift and json.loads(a.shift.read_text()), **(dict(square=True) if a.square else {}),
+    me = json.loads(json.dumps(dict(layout=lay["layout"], order=order, inventory=a.inventory, varies=VARIES, shift=a.shift and json.loads(a.shift.read_text()), **(dict(square=True) if a.square else {}), **(dict(scale=a.scale) if a.scale != 1 else {}),
                               **(dict(swap={k: path_hash(steps_of(f)) for k, f in swap.items()}) if swap else {}))))
     about = a.out / "about.json"
     assert not about.exists() or json.loads(about.read_text()) == me, "this folder holds shelves of another setup"
     about.write_text(json.dumps(me))
     jobs = [(order, paths, s, shift, a.square, f) for s in SPLITS[a.split][:a.n] if not (f := a.out / f"s{s:04d}.json").exists()]
-    with get_context("spawn").Pool(a.workers, start, (cells, a.inventory)) as pool:
+    with get_context("spawn").Pool(a.workers, start, (cells, a.inventory, a.scale)) as pool:
         for r in pool.imap_unordered(work, jobs):
             print(r["seed"], "ok" if r["ok"] else "FAIL", r.get("state"), "largest offset, mm", max(x["off_mm"] for x in r["items"]), r["failed"], r["cpu_s"], "s", flush=True)
