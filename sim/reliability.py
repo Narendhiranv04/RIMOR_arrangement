@@ -1,6 +1,6 @@
 """Complete-shelf comparison from the reports of sim.trials: paired contrasts, what sample sizes can show, and the figures.
 
-  python -m sim.reliability --reports r/*.json --contrasts contrasts.json --out checks/loaded_shelves.json --to docs/figures
+  python -m sim.reliability --reports r/*.json --contrasts contrasts.json --out results/loaded_shelves.json --to docs/figures
 
 A report is named by its file. Contrasts are [[label, report, policy, report, policy], ...]: second against first, on shelves with the
 same seeds. Across two loadings the same seed means the same disturbance and friction, so those are paired as well.
@@ -82,10 +82,10 @@ def figures(reports, shown, to, names):
 
     ramp = LinearSegmentedColormap.from_list("r", ["#ffffff", "#f6c6b0", "#e0693c", "#8f2d0c"])
     cols = names
-    fig, ax = plt.subplots(len(shown), len(cols), figsize=(2.6 * len(cols) + 0.4, 2.65 * len(shown)), squeeze=False)
+    fig, ax = plt.subplots(len(cols), len(shown), figsize=(2.7 * len(shown), 2.75 * len(cols)), squeeze=False)
     for i, (title, rows) in enumerate(shown):
         for j, (head, pick) in enumerate(cols):
-            a, (_, rep, policy) = ax[i][j], rows[pick]
+            a, (_, rep, policy) = ax[j][i], rows[pick]
             r = reports[rep]["policies"][policy]
             a.set(xlim=(-0.05, 6.05), ylim=(-0.75, 6.05), aspect="equal")
             a.axis("off")
@@ -97,8 +97,8 @@ def figures(reports, shown, to, names):
                     if f is not None:
                         a.text(col + .5, row + .5, f"{got[1] - got[0]}", ha="center", va="center", fontsize=8.5, color="white" if f > 0.55 else ink)
             n = r["loaded"]
-            a.set_title(f"{title}: {head}" if j == 0 else head, fontsize=9.5, loc="left")
-            a.text(0, -0.35, f"failures of {n} stocked shelves; front is below", fontsize=7, color=soft, va="center")
+            a.set_title(f"{title}: {head}", fontsize=9, loc="left")
+            a.text(0, -0.35, f"failed requests of {n}; the front is below", fontsize=7, color=soft, va="center")
     fig.tight_layout()
     fig.savefig(to / "loaded_failures.png", dpi=170)
 

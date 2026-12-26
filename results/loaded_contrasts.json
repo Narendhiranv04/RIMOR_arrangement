@@ -1,0 +1,401 @@
+[
+[
+"nominal: joint against independent choice (primary)",
+"nominal",
+"alone-all",
+"nominal",
+"joint-all"
+],
+[
+"nominal: stored policy against first paths",
+"nominal",
+"first",
+"nominal",
+"joint-all"
+],
+[
+"nominal: loading corrected, first paths",
+"nominal_old_loading",
+"first",
+"nominal_parts",
+"first"
+],
+[
+"nominal: loading corrected, stored policy",
+"nominal_old_loading",
+"joint-all",
+"nominal_parts",
+"joint-all"
+],
+[
+"nominal: choice among nominal paths against first",
+"nominal_parts",
+"first",
+"nominal_parts",
+"alone-a"
+],
+[
+"nominal: one path planned on the mean shelf against first",
+"nominal_parts",
+"first",
+"nominal_parts",
+"one-b0"
+],
+[
+"nominal: choice among both kinds against one planned path",
+"nominal_parts",
+"one-b0",
+"nominal_parts",
+"alone-ab"
+],
+[
+"nominal: repair added, 16 practice shelves",
+"nominal_parts",
+"alone-ab",
+"nominal_16",
+"alone-all-16"
+],
+[
+"nominal: replanning against stored policy",
+"nominal_online",
+"joint-all",
+"nominal_online",
+"replan"
+],
+[
+"nominal: replanning with stored fallback against stored policy",
+"nominal_online",
+"joint-all",
+"nominal_online",
+"replan-else-joint"
+],
+[
+"mixed0: joint against independent choice (primary)",
+"mixed0",
+"alone-all",
+"mixed0",
+"joint-all"
+],
+[
+"mixed0: stored policy against first paths",
+"mixed0",
+"first",
+"mixed0",
+"joint-all"
+],
+[
+"mixed0: loading corrected, first paths",
+"mixed0_old_loading",
+"first",
+"mixed0_parts",
+"first"
+],
+[
+"mixed0: loading corrected, stored policy",
+"mixed0_old_loading",
+"joint-all",
+"mixed0_parts",
+"joint-all"
+],
+[
+"mixed0: choice among nominal paths against first",
+"mixed0_parts",
+"first",
+"mixed0_parts",
+"alone-a"
+],
+[
+"mixed0: one path planned on the mean shelf against first",
+"mixed0_parts",
+"first",
+"mixed0_parts",
+"one-b0"
+],
+[
+"mixed0: choice among both kinds against one planned path",
+"mixed0_parts",
+"one-b0",
+"mixed0_parts",
+"alone-ab"
+],
+[
+"mixed0: repair added, 16 practice shelves",
+"mixed0_parts",
+"alone-ab",
+"mixed0_16",
+"alone-all-16"
+],
+[
+"mixed0: replanning against stored policy",
+"mixed0_online",
+"joint-all",
+"mixed0_online",
+"replan"
+],
+[
+"mixed0: replanning with stored fallback against stored policy",
+"mixed0_online",
+"joint-all",
+"mixed0_online",
+"replan-else-joint"
+],
+[
+"mixed1: joint against independent choice (primary)",
+"mixed1",
+"alone-all",
+"mixed1",
+"joint-all"
+],
+[
+"mixed1: stored policy against first paths",
+"mixed1",
+"first",
+"mixed1",
+"joint-all"
+],
+[
+"mixed1: loading corrected, first paths",
+"mixed1_old_loading",
+"first",
+"mixed1_parts",
+"first"
+],
+[
+"mixed1: loading corrected, stored policy",
+"mixed1_old_loading",
+"joint-all",
+"mixed1_parts",
+"joint-all"
+],
+[
+"mixed1: choice among nominal paths against first",
+"mixed1_parts",
+"first",
+"mixed1_parts",
+"alone-a"
+],
+[
+"mixed1: one path planned on the mean shelf against first",
+"mixed1_parts",
+"first",
+"mixed1_parts",
+"one-b0"
+],
+[
+"mixed1: choice among both kinds against one planned path",
+"mixed1_parts",
+"one-b0",
+"mixed1_parts",
+"alone-ab"
+],
+[
+"mixed1: repair added, 16 practice shelves",
+"mixed1_parts",
+"alone-ab",
+"mixed1_16",
+"alone-all-16"
+],
+[
+"mixed1: replanning against stored policy",
+"mixed1_online",
+"joint-all",
+"mixed1_online",
+"replan"
+],
+[
+"mixed1: replanning with stored fallback against stored policy",
+"mixed1_online",
+"joint-all",
+"mixed1_online",
+"replan-else-joint"
+],
+[
+"mixed2: joint against independent choice (primary)",
+"mixed2",
+"alone-all",
+"mixed2",
+"joint-all"
+],
+[
+"mixed2: stored policy against first paths",
+"mixed2",
+"first",
+"mixed2",
+"joint-all"
+],
+[
+"mixed2: loading corrected, first paths",
+"mixed2_old_loading",
+"first",
+"mixed2_parts",
+"first"
+],
+[
+"mixed2: loading corrected, stored policy",
+"mixed2_old_loading",
+"joint-all",
+"mixed2_parts",
+"joint-all"
+],
+[
+"mixed2: choice among nominal paths against first",
+"mixed2_parts",
+"first",
+"mixed2_parts",
+"alone-a"
+],
+[
+"mixed2: one path planned on the mean shelf against first",
+"mixed2_parts",
+"first",
+"mixed2_parts",
+"one-b0"
+],
+[
+"mixed2: choice among both kinds against one planned path",
+"mixed2_parts",
+"one-b0",
+"mixed2_parts",
+"alone-ab"
+],
+[
+"mixed2: repair added, 16 practice shelves",
+"mixed2_parts",
+"alone-ab",
+"mixed2_16",
+"alone-all-16"
+],
+[
+"mixed2: replanning against stored policy",
+"mixed2_online",
+"joint-all",
+"mixed2_online",
+"replan"
+],
+[
+"mixed2: replanning with stored fallback against stored policy",
+"mixed2_online",
+"joint-all",
+"mixed2_online",
+"replan-else-joint"
+],
+[
+"nominal: joint against independent, chosen on 16 shelves (added after the review)",
+"nominal_16_all",
+"alone-all-16",
+"nominal_16_all",
+"joint-all-16"
+],
+[
+"nominal: 32 practice shelves and further repair, independent",
+"nominal_16_all",
+"alone-all-16",
+"nominal",
+"alone-all"
+],
+[
+"nominal: 32 practice shelves and further repair, joint",
+"nominal_16_all",
+"joint-all-16",
+"nominal",
+"joint-all"
+],
+[
+"mixed0: joint against independent, chosen on 16 shelves (added after the review)",
+"mixed0_16_all",
+"alone-all-16",
+"mixed0_16_all",
+"joint-all-16"
+],
+[
+"mixed0: 32 practice shelves and further repair, independent",
+"mixed0_16_all",
+"alone-all-16",
+"mixed0",
+"alone-all"
+],
+[
+"mixed0: 32 practice shelves and further repair, joint",
+"mixed0_16_all",
+"joint-all-16",
+"mixed0",
+"joint-all"
+],
+[
+"mixed1: joint against independent, chosen on 16 shelves (added after the review)",
+"mixed1_16_all",
+"alone-all-16",
+"mixed1_16_all",
+"joint-all-16"
+],
+[
+"mixed1: 32 practice shelves and further repair, independent",
+"mixed1_16_all",
+"alone-all-16",
+"mixed1",
+"alone-all"
+],
+[
+"mixed1: 32 practice shelves and further repair, joint",
+"mixed1_16_all",
+"joint-all-16",
+"mixed1",
+"joint-all"
+],
+[
+"mixed2: joint against independent, chosen on 16 shelves (added after the review)",
+"mixed2_16_all",
+"alone-all-16",
+"mixed2_16_all",
+"joint-all-16"
+],
+[
+"mixed2: 32 practice shelves and further repair, independent",
+"mixed2_16_all",
+"alone-all-16",
+"mixed2",
+"alone-all"
+],
+[
+"mixed2: 32 practice shelves and further repair, joint",
+"mixed2_16_all",
+"joint-all-16",
+"mixed2",
+"joint-all"
+],
+[
+"nominal: longer way out and slide only, against first",
+"nominal_parts",
+"first",
+"nominal_parts",
+"one-d0"
+],
+[
+"nominal: mean stocked pose only, against first",
+"nominal_parts",
+"first",
+"nominal_parts",
+"one-e0"
+],
+[
+"nominal: both, against longer way out only",
+"nominal_parts",
+"one-d0",
+"nominal_parts",
+"one-b0"
+],
+[
+"resampled offsets: joint against independent",
+"hist",
+"alone-all",
+"hist",
+"joint-all"
+],
+[
+"resampled offsets: stored against first",
+"hist",
+"first",
+"hist",
+"joint-all"
+]
+]

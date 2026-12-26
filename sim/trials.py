@@ -398,6 +398,30 @@ def matrix(lib, shelves, seeds, rows, names=None, setup=None, moves=None):
     return A, C, good
 
 
+def splits(lib, shelves, n, rows, sizes=(4, 8, 16), times=2000):
+    """Joint against independent choice without new replays: choose on some practice shelves, judge on the others, many times. Only
+    candidates with a result on all n shelves take part. The splits overlap, so this shows a tendency, not an interval."""
+    import random
+    rows, M, out = index(rows), {}, {}
+    for t, cs in lib.items():
+        for c in cs:
+            got = [rows.get((shelves[s]["state"], t, c["path"])) for s in range(n)]
+            if all(got):
+                M.setdefault(t, {}).setdefault(c["path"], (sum(1 << i for i, r in enumerate(got) if r["ok"]), c["transfers"]))
+    M = {t: list(v.values()) for t, v in M.items()}
+    for m in sizes:
+        rnd, gain, base = random.Random(0), [], []
+        for _ in range(times):
+            S = rnd.sample(range(n), m)
+            rest = [i for i in range(n) if i not in S]
+            A = {t: [(sum(1 << j for j, i in enumerate(S) if b >> i & 1), k) for b, k in v] for t, v in M.items()}
+            held = [sum(choice.served(M, pick, n) >> i & 1 for i in rest) / len(rest) for pick in (choice.alone(A), choice.joint(A, m))]
+            base.append(held[0])
+            gain.append(held[1] - held[0])
+        out[m] = dict(independent=round(float(np.mean(base)), 4), joint_minus_independent=round(float(np.mean(gain)), 4))
+    return out
+
+
 def setup_of(file):
     """The setup with its layout, and an identity that changes with anything a result depends on."""
     s = json.loads(Path(file).read_text())
@@ -434,7 +458,7 @@ def film(setup, rec, target, file, to):
 if __name__ == "__main__":
     from .shelves import SPLITS, read
     ap = argparse.ArgumentParser()
-    ap.add_argument("do", choices=("make", "score", "repair", "freeze", "online", "test", "report", "film", "clear"))
+    ap.add_argument("do", choices=("make", "score", "repair", "freeze", "online", "test", "report", "film", "clear", "splits"))
     ap.add_argument("--request", help="film: seed,row,column; --only names the policy")
     ap.add_argument("--setup", required=True)
     ap.add_argument("--recipes", default="nominal,loaded")
@@ -527,6 +551,9 @@ if __name__ == "__main__":
         a.out.write_text(json.dumps(dict(P, setup=S["id"], split=a.split, n=a.n), indent=1))
         for k, v in P["practice"].items():
             print(k, v)
+    elif a.do == "splits":
+        a.out.write_text(json.dumps(splits(library(a.lib), shelves, a.n, rows_of(a.rows)), indent=1))
+        print(a.out.read_text())
     elif a.do == "clear":                                                      # least sampled clearance of every request of a policy, on the first n shelves
         from .replay import steps_of
         from .shelves import Rig
