@@ -27,6 +27,12 @@ SOURCES = dict(
            "extract.py": ("FRONT", "STRIP", "RRT_ITERS", "Shelf.__init__", "Shelf.grasps", "Shelf.free", "Shelf._hits")},
     cuts={"native/arm.cc": None, "reach.py": None, "onemove.py": None})
 SOURCES["flat"] = SOURCES["table"]
+# what a stocked shelf depends on besides the settings in its about.json
+SOURCES["load"] = {"source.py": None, "scenes.py": ("REFERENCE", "inventory"), "arm.py": ("CELLS",), "extract.py": ("Shelf.__init__", "records"),
+                   "shelves.py": ("variation", "Rig"), "replay.py": ("steps_of", "capture", "make", "stock")}
+# what the result of a replayed request depends on, the rules included
+SOURCES["replay"] = {"extract.py": None, "source.py": None, "scenes.py": ("REFERENCE", "inventory"), "arm.py": ("CELLS",), "shelves.py": ("Rig",),
+                     "replay.py": ("steps_of", "capture", "restore", "fingerprint", "make", "run"), "robust.py": ("CONTACT", "DRIFT", "strict", "reasons")}
 CORES = len(os.sched_getaffinity(0))
 
 

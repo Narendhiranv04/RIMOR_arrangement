@@ -11,6 +11,7 @@ Splits use separate seeds: practice for making and choosing paths, dev for decis
 A loading that fails is kept as a failure. --shift applies a fixed correction (cell -> metres along the approach) found on practice shelves.
 """
 import argparse
+import hashlib
 import json
 import os
 import time
@@ -19,26 +20,29 @@ from pathlib import Path
 
 import numpy as np
 
+FORMAT = 2                                              # 2: exact friction, pose and friction spread apart
 SPLITS = dict(practice=range(0, 100), dev=range(100, 1000), test=range(1000, 2000))
 VARIES = dict(shared_along=0.0015, along=0.002, across=0.0005, up=0.001, turn=np.radians(2), friction=(0.8, 1.2))   # metres and radians; see variation()
 
 
-def variation(cells, seed, scale=1.0):
-    """One shelf: friction factor, and per item (up, across, along, turn). along has a part shared by the whole shelf. scale: all sizes times this."""
+def variation(cells, seed, scale=1.0, rub=None):
+    """One shelf: friction factor, and per item (up, across, along, turn). along has a part shared by the whole shelf. scale: pose errors times
+    this. rub: spread of the friction times this, the same as scale if not given. Draw k belongs to item k, wherever that item stands."""
+    wide = scale if rub is None else rub
     rng, v = np.random.default_rng((20261226, seed)), {k: x if k == "friction" else scale * x for k, x in VARIES.items()}
     shared, n = rng.normal(0, v["shared_along"]), len(cells)
     along = shared + rng.normal(0, v["along"], n)
     rows = np.stack([rng.uniform(0, v["up"], n), rng.normal(0, v["across"], n), np.clip(along, -0.008 * scale, 0.008 * scale), rng.normal(0, v["turn"], n)], 1)
-    rub = float(rng.uniform(*v["friction"]))
-    return rub if scale == 1 else 1 + scale * (rub - 1), {tuple(c): r for c, r in zip(cells, rows)}
+    mu = float(rng.uniform(*v["friction"]))
+    return mu if wide == 1 else 1 + wide * (mu - 1), {tuple(c): r for c, r in zip(cells, rows)}
 
 
 class Rig:
     """One simulator for all shelves of a layout. Every use starts from a captured state and its friction."""
 
-    def __init__(self, cells, kind, scale=1.0):
+    def __init__(self, cells, kind, scale=1.0, rub=None):
         from .replay import make
-        self.cells, self.kind, self.scale = [tuple(c) for c in cells], kind, scale
+        self.cells, self.kind, self.scale, self.wide = [tuple(c) for c in cells], kind, scale, rub
         self.s = make(self.cells, kind)
         self.friction = self.s.e.model.geom_friction.copy()
 
@@ -63,7 +67,7 @@ class Rig:
     def load(self, order, paths, seed, shift=None, square=False):
         """(record, captured state or None)"""
         from .replay import capture, fingerprint, stock
-        t0, (factor, hand) = time.process_time(), variation(self.cells, seed, self.scale)
+        t0, (factor, hand) = time.process_time(), variation(self.cells, seed, self.scale, self.wide)
         for c, x in (shift or {}).items():
             hand[c] = hand[c] + [0, 0, x, 0]
         for c, x in (self.square(paths) if square else {}).items():
@@ -71,7 +75,7 @@ class Rig:
         self.rub(factor)
         rows = stock(self.cells, order, None, None, {}, True, self.kind, shelf=self.s, hand=hand, paths=paths)
         ok, e = len(rows) == len(self.cells) and all(r["ok"] for r in rows), self.s.e
-        rec = dict(seed=seed, ok=ok, friction=round(factor, 4), items=rows, failed=None if ok else [rows[-1]["cell"], {k: v for k, v in rows[-1].items() if k != "cell"}])
+        rec = dict(seed=seed, ok=ok, friction=factor, items=rows, failed=None if ok else [rows[-1]["cell"], {k: v for k, v in rows[-1].items() if k != "cell"}])
         full = None
         if ok:
             e.wait(500)
@@ -102,15 +106,25 @@ def put(rig, xy):
     return dict(ok=True, friction=1.0, items=[], failed=None, state=fingerprint(full), cpu_s=0), full
 
 
+def stand(state, friction, policy):
+    """The identity of a stocked shelf: its state, its exact friction, and the disturbance policy with everything else in about.json."""
+    return hashlib.sha256(json.dumps([state, float(friction).hex(), policy], sort_keys=True).encode()).hexdigest()[:16]
+
+
 def read(folder, split=None):
-    """seed -> record, with the state under `full` where the loading succeeded. Fails on a state that is not the recorded one."""
+    """seed -> record, with the state under `full` where the loading succeeded and the identity under `stand`. Fails on a state that is not
+    the recorded one, and on shelves of the first format, whose friction was rounded after loading."""
     from .replay import fingerprint
-    out = {}
+    out, about = {}, Path(folder) / "about.json"
+    policy = json.loads(about.read_text()) if about.exists() else None
+    if policy is None or policy.get("format") != FORMAT:
+        raise ValueError(f"{folder} holds shelves of another format; read them with the code they were made with (commit ad218fa)")
     for f in sorted(Path(folder).glob("s*.json")):
         r = json.loads(f.read_text())
         if split is None or r["seed"] in SPLITS[split]:
             r["full"] = np.load(f.with_suffix(".npy")) if r["ok"] else None
             assert not r["ok"] or fingerprint(r["full"]) == r["state"], f
+            r["stand"] = stand(r["state"], r["friction"], policy) if r["ok"] else None
             out[r["seed"]] = r
     return out
 
@@ -134,9 +148,9 @@ def slide(cells, kind, paths, shelves):
 RIG = None
 
 
-def start(cells, kind, scale):
+def start(cells, kind, scale, rub):
     global RIG
-    RIG = Rig(cells, kind, scale)
+    RIG = Rig(cells, kind, scale, rub)
 
 
 def work(job):
@@ -148,6 +162,26 @@ def work(job):
     file.with_suffix(".tmp").write_text(json.dumps(rec))
     file.with_suffix(".tmp").replace(file)
     return rec
+
+
+def fill(cells, inventory, order, paths, seeds, out, workers, shift=None, square=True, scale=1.0, rub=None, **more):
+    """Stock one shelf per seed that is not there yet. Returns the new records. A folder holds one kind of shelf only."""
+    from .identity import source
+    from .trials import path_hash
+    key = lambda c: "{},{}".format(*c)
+    out.mkdir(parents=True, exist_ok=True)
+    me = json.loads(json.dumps(dict(format=FORMAT, code=source("load"), varies=VARIES, scale=scale, rub=scale if rub is None else rub, layout=cells, order=order, inventory=inventory,
+                                    square=square, shift={key(c): v for c, v in (shift or {}).items()}, paths={key(c): path_hash([p]) for c, p in sorted(paths.items())}, **more)))
+    about = out / "about.json"
+    assert not about.exists() or json.loads(about.read_text()) == me, "this folder holds shelves of another setup"
+    about.write_text(json.dumps(me))
+    jobs, got = [(order, paths, s, shift, square, f) for s in seeds if not (f := out / f"s{s:04d}.json").exists()], []
+    if jobs:
+        with get_context("spawn").Pool(min(workers, len(jobs)), start, (cells, inventory, scale, rub)) as pool:
+            for r in pool.imap_unordered(work, jobs):
+                got.append(r)
+                print(r["seed"], "ok" if r["ok"] else "FAIL", r.get("state"), "largest offset, mm", max(x["off_mm"] for x in r["items"]), r["failed"], r["cpu_s"], "s", flush=True)
+    return got
 
 
 if __name__ == "__main__":
@@ -165,7 +199,8 @@ if __name__ == "__main__":
     ap.add_argument("--swap", type=Path, help="JSON: cell -> file of another path for that loading step, whose last part is followed backwards")
     ap.add_argument("--draws", type=Path, help="no loading: place the items as in these draws of sim.robust, numbered from the start of the split")
     ap.add_argument("--square", action="store_true", help="hand boxes over with their flat sides against the fingers")
-    ap.add_argument("--scale", type=float, default=1.0, help="all disturbances times this")
+    ap.add_argument("--scale", type=float, default=1.0, help="all pose errors times this")
+    ap.add_argument("--rub", type=float, help="spread of the friction times this; the same as --scale if not given")
     ap.add_argument("--workers", type=int, default=3)
     ap.add_argument("--out", type=Path, required=True)
     a = ap.parse_args()
@@ -175,6 +210,7 @@ if __name__ == "__main__":
         rig, all_ = Rig(lay["layout"], a.inventory), [d for v in json.loads(a.draws.read_text()).values() for d in v["draws"]][:a.n]
         assert len(all_) == a.n
         a.out.mkdir(parents=True, exist_ok=True)
+        (a.out / "about.json").write_text(json.dumps(dict(format=FORMAT, layout=lay["layout"], inventory=a.inventory, draws=hashlib.sha256(a.draws.read_bytes()).hexdigest()[:16])))
         for s, d in zip(SPLITS[a.split], all_):
             rec, full = put(rig, d)
             np.save(a.out / f"s{s:04d}.npy", full)
@@ -191,13 +227,5 @@ if __name__ == "__main__":
         for c, v in got.items():
             print(c, "along, across, spread (mm)", [round(1000 * x, 1) for x in v[:3]], "of", v[3])
         raise SystemExit
-    a.out.mkdir(parents=True, exist_ok=True)
-    me = json.loads(json.dumps(dict(layout=lay["layout"], order=order, inventory=a.inventory, varies=VARIES, shift=a.shift and json.loads(a.shift.read_text()), **(dict(square=True) if a.square else {}), **(dict(scale=a.scale) if a.scale != 1 else {}),
-                              **(dict(swap={k: path_hash(steps_of(f)) for k, f in swap.items()}) if swap else {}))))
-    about = a.out / "about.json"
-    assert not about.exists() or json.loads(about.read_text()) == me, "this folder holds shelves of another setup"
-    about.write_text(json.dumps(me))
-    jobs = [(order, paths, s, shift, a.square, f) for s in SPLITS[a.split][:a.n] if not (f := a.out / f"s{s:04d}.json").exists()]
-    with get_context("spawn").Pool(a.workers, start, (cells, a.inventory, a.scale)) as pool:
-        for r in pool.imap_unordered(work, jobs):
-            print(r["seed"], "ok" if r["ok"] else "FAIL", r.get("state"), "largest offset, mm", max(x["off_mm"] for x in r["items"]), r["failed"], r["cpu_s"], "s", flush=True)
+    swapped = {k: path_hash(steps_of(f)) for k, f in swap.items()}
+    fill(cells, a.inventory, order, paths, SPLITS[a.split][:a.n], a.out, a.workers, shift, a.square, a.scale, a.rub, swap=swapped)

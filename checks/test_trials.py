@@ -10,8 +10,10 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from sim import choice, robust
-from sim.trials import Wrong, index, matrix, paired, path_hash, rows_of, summary, table
+from sim import choice, identity, robust
+from sim.reliability import needed, power
+from sim.shelves import stand, variation
+from sim.trials import Wrong, index, key_of, matrix, paired, path_hash, paths_in, rows_of, setup_id, summary, table
 
 bits = lambda *shelves: sum(1 << s for s in shelves)
 
@@ -60,12 +62,12 @@ class Choice(unittest.TestCase):
 
 T = [(0, 1), (1, 1), (4, 3)]
 ITEMS = {t: f"i{k:02d}" for k, t in enumerate(T)}
-SHELVES = {s: dict(seed=s, ok=True, state=f"state{s}") for s in range(3)}
+SHELVES = {s: dict(seed=s, ok=True, state=f"state{s}", stand=f"stand{s}") for s in range(3)}
 POLICY = {t: f"path{k}" for k, t in enumerate(T)}
 
 
 def rows(ok=lambda s, t: True, **more):
-    return [dict(dict(key=f"{s}/{t}", setup="S", seed=s, state=f"state{s}", target=list(t), item=ITEMS[t], path=POLICY[t], ok=ok(s, t), transfers=1, planned=1), **more) for s in SHELVES for t in T]
+    return [dict(dict(key=f"{s}/{t}", format=2, setup="S", seed=s, state=f"state{s}", stand=f"stand{s}", target=list(t), item=ITEMS[t], path=POLICY[t], ok=ok(s, t), transfers=1, planned=1), **more) for s in SHELVES for t in T]
 
 
 class Trials(unittest.TestCase):
@@ -110,7 +112,7 @@ class Trials(unittest.TestCase):
             index(rows() + rows(lambda s, t: False))
         with self.assertRaises(Wrong):
             self.ask(rows(), policy={t: p for t, p in POLICY.items() if t != (4, 3)})
-        self.assertTrue(np.isnan(self.ask(rows(state="old"))[1]).all())        # results from other shelves answer nothing
+        self.assertTrue(np.isnan(self.ask(rows(stand="old"))[1]).all())        # results from other shelves answer nothing
 
     def test_cut_off_line(self):
         with tempfile.TemporaryDirectory() as d:
@@ -156,10 +158,81 @@ class Trials(unittest.TestCase):
         self.assertFalse(np.isnan(x).any())
         self.assertEqual(np.isnan(self.ask(rows(), policy={s: p for s, p in policy.items() if s})[1]).sum(), 3)
 
+    def test_identity_of_a_shelf(self):
+        """The same state is another shelf with another friction, however close, or another disturbance policy."""
+        policy = dict(scale=1.0, rub=1.0)
+        a = stand("state0", 1.0, policy)
+        self.assertEqual(a, stand("state0", 1.0, dict(reversed(policy.items()))))
+        self.assertNotEqual(a, stand("state0", 1.0 + 1e-12, policy))
+        self.assertNotEqual(a, stand("state0", 1.0, dict(policy, rub=2.0)))
+        other = [dict(r, stand="stand0 with another friction", ok=False) for r in rows() if r["seed"] == 0]
+        self.assertEqual(len(index(rows() + other)), 12)                       # two answers to two questions, not a conflict
+        self.assertEqual(self.ask(rows() + other)[1].sum(), 9)                  # and the other one is not used
+
+    def test_identity_of_the_rules(self):
+        """Changing a rule of the score, or the simulator, changes the setup, and rows of the old one are refused."""
+        S = identity.SOURCES["replay"]
+        self.assertTrue({"strict", "reasons", "CONTACT", "DRIFT"} <= set(S["robust.py"]) and S["extract.py"] is None)
+        with tempfile.TemporaryDirectory() as d:
+            for f in S:
+                (Path(d) / f).write_text((identity.HERE / f).read_text())
+            real, made = identity.HERE, dict(code=identity.source("replay"), packages={})
+            identity.HERE = Path(d)
+            try:
+                self.assertEqual(identity.source("replay"), made["code"])
+                text = (Path(d) / "robust.py").read_text()
+                (Path(d) / "robust.py").write_text(text.replace("CONTACT, DRIFT = 0.5, 4.0", "CONTACT, DRIFT = 0.4, 4.0"))
+                new = dict(code=identity.source("replay"), packages={})
+            finally:
+                identity.HERE = real
+        ids = {setup_id(T, [], 2, m) for m in (made, new, dict(made, packages=dict(mujoco="x")))} | {setup_id(T, [], 3, made)}
+        self.assertEqual(len(ids), 4)
+        with self.assertRaises(Wrong):
+            index(rows(setup="old"), "new")
+
+    def test_rows_of_the_first_format(self):
+        with self.assertRaises(Wrong):
+            index([{k: v for k, v in rows()[0].items() if k != "format"}])
+
+    def test_draws_belong_to_items(self):
+        """An item keeps its hand-over error wherever it stands, and the two spreads are scaled apart."""
+        cells = [(0, 0), (1, 1), (2, 2)]
+        (f, a), (g, b) = variation(cells, 7), variation([(1, 1), (0, 0), (5, 5)], 7)
+        self.assertEqual(f, g)
+        for x, y in zip(a.values(), b.values()):
+            self.assertTrue(np.array_equal(x, y))
+        (p, x), (r, y), (q, z) = variation(cells, 7, 2, 1), variation(cells, 7, 1, 2), variation(cells, 7, 2)
+        self.assertEqual((p, r), (f, q))
+        self.assertAlmostEqual(q - 1, 2 * (f - 1))
+        self.assertTrue(np.array_equal(y[(0, 0)], a[(0, 0)]) and np.array_equal(x[(0, 0)], z[(0, 0)]) and not np.array_equal(x[(0, 0)], a[(0, 0)]))
+
+    def test_an_item_without_a_path_fails(self):
+        policy = {key_of(t): dict(path=p) if t != (1, 1) else None for t, p in POLICY.items()}
+        todo, form = paths_in(policy)
+        self.assertEqual((len(todo), form[(1, 1)]), (2, None))
+        targets, x = self.ask(rows(), policy=form)
+        self.assertEqual((np.isnan(x).sum(), x.sum(), summary(targets, x, [True] * 3)["complete"]), (0, 6, 0))
+
     def test_path_hash(self):
         a = [[("open", 0.04), ("reach", np.ones((2, 7))), ("close", None)]]
         b = [[("open", 0.04), ("reach", np.ones((2, 7)) + 1e-4), ("close", None)]]
         self.assertNotEqual(path_hash(a), path_hash(b))
+
+
+class Power(unittest.TestCase):
+    def test_planned_sizes(self):
+        self.assertEqual([needed(p, q) for p, q in ((0.25, 0.05), (0.15, 0.05), (0.10, 0.05), (0.05, 0.01), (0.03, 0.01))], [61, 168, 498, 307, 843])
+
+    def test_against_all_outcomes(self):
+        from math import comb, factorial as f
+        for n, p, q in itertools.product((6, 14), (0.3, 0.6), (0.05, 0.3)):
+            total = 0
+            for u in range(n + 1):
+                for d in range(n - u + 1):
+                    m = u + d
+                    if m and 2 * sum(comb(m, k) for k in range(min(u, d) + 1)) / 2 ** m <= 0.05:
+                        total += f(n) / f(u) / f(d) / f(n - m) * p ** u * q ** d * (1 - p - q) ** (n - m)
+            self.assertAlmostEqual(power(n, p, q), total, 10)
 
 
 class Archived(unittest.TestCase):

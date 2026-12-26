@@ -26,6 +26,7 @@ import numpy as np
 from . import choice
 from .robust import boot, clopper, key_of
 
+FORMAT = 2                                               # of the rows. 1 (until ad218fa) knew neither the friction nor the rules it was scored with
 LIMIT = 200                                             # CPU seconds of planning per candidate
 OUT = 0.06, 0.045, 0.03                                  # how far out the item's centre is carried before the final swing: the first that the arm can do
 
@@ -43,11 +44,16 @@ def expected(targets, shelves, n, first):
     return [(s, t) for s in range(first, first + n) for t in targets]
 
 
-def index(rows):
-    """(state, target, path) -> row. The same question answered twice in different ways is an error."""
+def index(rows, setup=None):
+    """(shelf, target, path) -> row. The shelf is known by its state, its exact friction and the disturbance policy (sim.shelves.stand). The same
+    question answered twice in different ways is an error, and so are rows of another format or, if one is named, of another setup."""
     out = {}
     for r in rows:
-        k = r["state"], tuple(r["target"]), r["path"]
+        if r.get("format") != FORMAT:
+            raise Wrong("rows of another format; read them with the code they were made with (commit ad218fa)")
+        if setup and r["setup"] != setup:
+            raise Wrong(f"row of another setup, or of another version of the simulator, the replay or its rules: {r['key']}")
+        k = r["stand"], tuple(r["target"]), r["path"]
         if k in out and any(out[k].get(x) != r.get(x) for x in ("ok", "transfers", "item", "setup")):
             raise Wrong(f"two different results for {k}")
         out[k] = r
@@ -72,7 +78,7 @@ def table(policy, moves, shelves, n, first, rows, items, setup=None):
         if s in each and each[s][t] is None:
             out[i, j] = 0
             continue
-        r = rows.get((shelves[s]["state"], t, each[s][t])) if s in each else None
+        r = rows.get((shelves[s]["stand"], t, each[s][t])) if s in each else None
         if r is None:
             continue
         if r["item"] != items[t] or setup and r["setup"] != setup:
@@ -105,7 +111,7 @@ def detail(policy, targets, x, shelves, first, rows):
         if not shelves[s]["ok"] or s not in each:
             continue
         for t in targets:
-            r = rows.get((shelves[s]["state"], t, each[s][t])) if each[s][t] else None
+            r = rows.get((shelves[s]["stand"], t, each[s][t])) if each[s][t] else None
             if r is None:
                 k = "no plan in the time limit" if each[s][t] is None else "unknown"
                 why[k] = why.get(k, 0) + 1
@@ -225,8 +231,8 @@ KINDS = dict(first=("first",), a=("first", "a"), b=("first", "b"), ab=("first", 
 def mend(t, cs, rows, shelves, good, least, moves, k):
     """Recipes for round k of repair, for a target that no path serves on every practice shelf: plan on the shelves that defeat the
     best path, the least served shelf first. One of them takes a relocation more than needed, if K allows it."""
-    ran = [c for c in cs if all((shelves[s]["state"], t, c["path"]) in rows for s in good)]
-    won = lambda c, s: rows[shelves[s]["state"], t, c["path"]]["ok"]
+    ran = [c for c in cs if all((shelves[s]["stand"], t, c["path"]) in rows for s in good)]
+    won = lambda c, s: rows[shelves[s]["stand"], t, c["path"]]["ok"]
     best = max(ran, key=lambda c: (sum(won(c, s) for s in good), -c["transfers"]))
     lost = sorted((s for s in good if not won(best, s)), key=lambda s: (sum(won(c, s) for c in ran), s))
     if not lost:
@@ -270,14 +276,41 @@ def ready(setup, states):
     else:
         from . import mixed
         mixed.start(setup["tables"], setup["routes"], setup["margin"], setup["inventory"], setup.get("limit", LIMIT), cells)
+        if setup.get("directions"):
+            from .direct import Directed
+            W["model"] = Directed([json.loads(x) for x in open(setup["parts"])])
 
 
-def plan(target, full, mix=None, exit=0.03, creep=0.0, counts=None, grip=1.0):
+def limit_ways(way):
+    """How the hand may come. None: as before. all, box: every item, or every box, is only ever handled from within 22.5 degrees of the direction it
+    was loaded in. soft: from any side but the corners of a box, those with the least landing error across the fingers first."""
+    from . import witness
+    from .direct import risk, yaw_of
+    B, setup, box = witness.B, W["setup"], {}
+    ways = {CELL(k): yaw_of(v) for k, v in setup.get("directions", {}).items()}
+    for k, c in enumerate(setup["layout"]):
+        box[CELL(key_of(c))] = B.judge.shapes[k] == "box" if hasattr(B.judge, "shapes") else False
+    B.direct()
+    if way in ("all", "box"):
+        B.direct(W["model"], {c: d for c, d in ways.items() if way == "all" or box[c]})
+    elif way == "soft":
+        B.toward = {f"i{k:02d}": [22.5 * y for y in sorted(range(16), key=lambda y: risk(box[c], y - ways[c])) if risk(box[c], y - ways[c]) < 2]
+                    for k, q in enumerate(setup["layout"]) if (c := CELL(key_of(q))) in ways}
+
+
+def CELL(key):
+    r, c = map(int, key.split(","))
+    return 6 * r + c
+
+
+def plan(target, full, mix=None, exit=0.03, creep=0.0, counts=None, grip=1.0, way=None):
     """(steps or None, record) from sim.witness with these settings. An item that stands deeper than its cell may be out of reach at
     its centre; then the hand closes nearer to the centre of the cell."""
     from . import witness
     B, setup, cells = witness.B, W["setup"], [tuple(c) for c in W["setup"]["layout"]]
     B.full, B.creep, B.counts = full, creep, counts
+    if way or B.toward:
+        limit_ways(way)
     B.mix = np.random.default_rng((mix, *target)) if mix else None
     B.exit = exit if exit is not None else float(B.mix.choice([0.03, 0.045, 0.06]))
     for B.grip in [grip] + [x for x in (0.5, 0, 1) if x != grip and full is not None]:
@@ -294,7 +327,7 @@ def paths_in(policy):
     if "shelves" in policy:
         each = {int(s): cell(p) for s, p in policy["shelves"].items()}
         return [(s, t, c) for s, p in each.items() for t, c in p.items() if c["path"]], {s: {t: c["path"] for t, c in p.items()} for s, p in each.items()}
-    return [(None, t, c) for t, c in cell(policy).items()], {t: c["path"] for t, c in cell(policy).items()}
+    return [(None, t, c) for t, c in cell(policy).items() if c], {t: c["path"] if c else None for t, c in cell(policy).items()}       # an item without a path: its requests fail
 
 
 def make(job):
@@ -314,11 +347,12 @@ def make(job):
 def brief(setup, seed, rec, target, path, r):
     """What is kept of a replayed request."""
     last = r["steps"][-1]
-    return dict(key=f"{setup['name']}/{seed}/{key_of(target)}/{path}", setup=setup["id"], seed=seed, state=rec["state"], target=target, item=r["item"], path=path,
+    return dict(key=f"{setup['name']}/{seed}/{key_of(target)}/{path}", setup=setup["id"], format=FORMAT, seed=seed, stand=rec["stand"], state=rec["state"], friction=rec["friction"], target=target, item=r["item"], path=path,
                 ok=bool(r["ok"]), transfers=r["transfers"], planned=r["relocations"], allowed=r["allowed"], strict=r["strict"], reasons=r["reasons"][:2],
                 step=len(r["steps"]) - 1, contact_mm=max(s["dense"]["contact_mm"] for s in r["steps"]), contact_with=[s["dense"]["contact_with"] for s in r["steps"] if s["dense"]["contact_with"]][:1],
                 drift_mm=max(s["dense"]["drift_mm"] for s in r["steps"]), tilt=max(s["tilt_until_out"] for s in r["steps"]), slip_mm=max(s["slip_mm"] for s in r["steps"]),
-                back_in_mm=last["back_in_mm"], cpu_s=r["cpu_s"])
+                back_in_mm=last["back_in_mm"], swing_mm=last["dense"]["swing_mm"], swing_contact_mm=last["dense"]["swing_contact_mm"],
+                handled=[s["dense"].get("name") for s in r["steps"]], events=[s["dense"]["events"] for s in r["steps"]], cpu_s=r["cpu_s"])
 
 
 def rows_of(files):
@@ -352,10 +386,10 @@ def replay_all(jobs, setup, shelves, out, workers, seconds=None):
     """Run what is not in `out` yet. Returns the number of rows added."""
     t0, out = time.time(), Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)
-    have = {(r["state"], tuple(r["target"]), r["path"]) for r in rows_of([out])}
+    have = index(rows_of([out]), setup["id"])                                # stops on rows that were made with something else
     if out.exists() and (text := out.read_bytes()) and not text.endswith(b"\n"):
         out.write_bytes(text[:text.rfind(b"\n") + 1])
-    todo = {(shelves[j[0]]["state"], tuple(j[1]), j[2]): j for j in jobs if shelves[j[0]]["ok"]}
+    todo = {(shelves[j[0]]["stand"], tuple(j[1]), j[2]): j for j in jobs if shelves[j[0]]["ok"]}
     todo = [j for k, j in todo.items() if k not in have]
     if todo:
         with get_context("spawn").Pool(min(workers, len(todo)), replayer, (setup, shelves)) as pool, out.open("a") as f:
@@ -372,7 +406,7 @@ def replay_all(jobs, setup, shelves, out, workers, seconds=None):
 def perfect(cs, t, shelves, good, rows):
     """Fewest relocations of a candidate that has served every stocked shelf, or None. Another candidate with as many or more
     can then be left out: neither way of choosing gains from it."""
-    got = [c["transfers"] for c in cs if all((r := rows.get((shelves[s]["state"], t, c["path"]))) and r["ok"] for s in good)]
+    got = [c["transfers"] for c in cs if all((r := rows.get((shelves[s]["stand"], t, c["path"]))) and r["ok"] for s in good)]
     return min(got, default=None)
 
 
@@ -388,7 +422,7 @@ def matrix(lib, shelves, seeds, rows, names=None, setup=None, moves=None):
         cs = [c for c in cs if not names or names(c["name"])]
         full = perfect(cs, t, shelves, good, rows)
         for c in cs:
-            got = [rows.get((shelves[s]["state"], t, c["path"])) for s in good]
+            got = [rows.get((shelves[s]["stand"], t, c["path"])) for s in good]
             if any(r is None for r in got):
                 if full is None or full > c["transfers"]:
                     raise Wrong(f"no result yet for {t} {c['name']}")
@@ -405,7 +439,7 @@ def splits(lib, shelves, n, rows, sizes=(4, 8, 16), times=2000):
     rows, M, out = index(rows), {}, {}
     for t, cs in lib.items():
         for c in cs:
-            got = [rows.get((shelves[s]["state"], t, c["path"])) for s in range(n)]
+            got = [rows.get((shelves[s]["stand"], t, c["path"])) for s in range(n)]
             if all(got):
                 M.setdefault(t, {}).setdefault(c["path"], (sum(1 << i for i, r in enumerate(got) if r["ok"]), c["transfers"]))
     M = {t: list(v.values()) for t, v in M.items()}
@@ -427,11 +461,20 @@ def setup_of(file):
     s = json.loads(Path(file).read_text())
     lay = json.loads(Path(s["layout_file"]).read_text())
     s.update(layout=lay["layout"], unload=lay["unload"], least=lay.get("executed") or lay["least"])
-    here = Path(__file__).parent
-    code = [hashlib.sha256((here / f).read_bytes()).hexdigest() for f in ("replay.py", "extract.py")]
     from .extract import records
-    s["id"] = hashlib.sha256(json.dumps([s["layout"], records(s["inventory"], len(s["layout"])), s["moves"], code]).encode()).hexdigest()[:12]
+    s["id"] = setup_id(s["layout"], records(s["inventory"], len(s["layout"])), s["moves"], versions())
     return s
+
+
+def versions():
+    """What decides the outcome of a replay besides the shelf and the path: our code with its rules, the planner export, the simulator."""
+    from . import identity
+    from importlib.metadata import version
+    return dict(code=identity.source("replay"), packages={k: version(k) for k in ("mujoco", "numpy")})
+
+
+def setup_id(layout, records, moves, made):
+    return hashlib.sha256(json.dumps([FORMAT, [list(c) for c in layout], records, moves, made], sort_keys=True).encode()).hexdigest()[:12]
 
 
 def film(setup, rec, target, file, to):
@@ -521,7 +564,7 @@ if __name__ == "__main__":
         groups = [(t, [c for c in cs if c["name"] == "first" or c["name"][0] == g]) for t, cs in lib.items() for g in sorted({c["name"][0] for c in cs} - {"f", "g"}) or "f"]
         if a.together:                                                         # more shelves: one family, best on the shelves so far first, a target ends with a perfect path
             known = index(rows_of([a.out]))
-            wins = lambda t, c: sum(bool((r := known.get((shelves[s]["state"], t, c["path"]))) and r["ok"]) for s in good)
+            wins = lambda t, c: sum(bool((r := known.get((shelves[s]["stand"], t, c["path"]))) and r["ok"]) for s in good)
             groups = [(t, sorted(cs, key=lambda c: (-wins(t, c), c["transfers"], c["name"]))) for t, cs in lib.items()]
         for k in range(max(len(cs) for _, cs in groups)):                      # one more candidate of each family at a time
             rows, jobs = index(rows_of([a.out])), []

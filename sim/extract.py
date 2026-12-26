@@ -24,6 +24,8 @@ STATIC = ("base", "floor_board", "back_wall", "ceiling", "front_step", "pedestal
 
 
 class Shelf:
+    outside = None                       # a distance (m): the carried item may not come nearer to the front plane than this; for the way to the handoff
+
     def __init__(self, objs, cells, carry="rule"):
         """carry: 'rule' routes with the source's simplified hand outline (6 mm gap); 'mesh' routes with
         the real hand outline (5 mm gap). Either way every waypoint passes the source's 5 mm mesh check."""
@@ -189,6 +191,8 @@ class Shelf:
                 if mujoco.mj_geomDistance(m, d, geom, int(g), 0.01, None) < self.TS.STATIC_MARGIN]
         if not in_aperture(self.objs[e.objects[i]["name"]], p, R):
             out.append("item~aperture")
+        if self.outside is not None and extent_x(self.objs[e.objects[i]["name"]], p, R) > FRONT - self.outside:
+            out.append("item~front")
         return out
 
     def touching(self, q):
@@ -513,6 +517,14 @@ class Monitor:
               allows. These are samples: they do not certify separation between steps
     drift     largest distance (mm) of any bystander from its position in `home`, at any time
     tilt, back_in   largest tilt until the whole item is outside, and how far it later comes back over the front plane
+    swing     signed and not rounded: the innermost point of the item (mm behind the front plane, negative outside) after it has once been
+              outside, its rotation included; and the deepest contact since then
+    events    the first time (simulation step, phase, detail) of each kind of trouble. The earliest one is where a failure begins:
+              touch   the robot or the handled item presses more than 0.5 mm into something it should not touch
+              push    a bystander has moved by more than 4 mm
+              lean    the item tilts by more than 10 degrees before all of it is outside
+              slide   the item has moved more than 10 mm in the closed hand
+              lost    more than 20 mm
     """
     def __init__(self, shelf, name, home, cap=0.02, gaps=True):
         e, m = shelf.e, shelf.e.model
@@ -530,6 +542,7 @@ class Monitor:
         self.contact, self.where, self.support, self.steps, self.checks, self.due = 0.0, None, 0.0, 0, 0, 0
         self.drift, self.drifted, self.tilt, self.back, self.out = 0.0, None, 0.0, 0.0, False
         self.near, self.states, self.pushed = {}, {}, 0.0
+        self.swing, self.swing_contact, self.events, self.grip, self.slid = None, 0.0, {}, None, 0.0
 
     def label(self, g):
         m = self.s.e.model
@@ -549,25 +562,46 @@ class Monitor:
                 if x == self.item and y == self.board:                          # resting or scraping: decided at the end
                     if phase in ("lift_carry", "carry_out"):
                         self.floor.append((*d.xpos[self.body][:2], deep, phase))
-                elif deep > self.contact:
-                    self.contact, self.where = deep, f"{self.label(x)}~{self.label(y)} in {phase}"
+                else:
+                    if deep > 0.5:
+                        self.note("touch", phase, f"{self.label(x)}~{self.label(y)}")
+                    if self.out:
+                        self.swing_contact = max(self.swing_contact, deep)
+                    if deep > self.contact:
+                        self.contact, self.where = deep, f"{self.label(x)}~{self.label(y)} in {phase}"
         if len(self.by):
             far = np.linalg.norm(d.qpos[self.adr[:, None] + np.arange(3)] - self.home, axis=1)
             k = int(far.argmax())
             if 1000 * far[k] > self.drift:
                 self.drift, self.drifted = 1000 * float(far[k]), self.by[k]
+                if self.drift > 4:
+                    self.note("push", phase, self.by[k])
         p, R = d.xpos[self.body], d.xmat[self.body].reshape(3, 3)
         if phase in ("open", "to_front", "reach", "close"):
             self.pushed = max(self.pushed, 1000 * float(np.linalg.norm(p[:2] - self.start)))
         over = 1000 * float(extent_x(self.o, p, R) - FRONT)
         if self.out:
             self.back = max(self.back, over)
+            self.swing = over if self.swing is None else max(self.swing, over)
         else:
             self.tilt = max(self.tilt, float(np.degrees(np.arccos(np.clip(R[2, 2], -1, 1)))))
+            if self.tilt > 10:
+                self.note("lean", phase, round(self.tilt, 1))
             self.out = bool(over <= -5)
+        if phase in ("lift_carry", "carry_out"):
+            if self.grip is None:
+                self.grip = self.s._relative(self.name)
+            elif self.steps % 5 == 0:
+                self.slid = max(self.slid, 1000 * float(np.linalg.norm(self.s._relative(self.name) - self.grip)))
+                for kind, limit in (("slide", 10), ("lost", 20)):
+                    if self.slid > limit:
+                        self.note(kind, phase, round(self.slid, 1))
         if self.gaps and self.steps >= self.due:
             self.checks += 1
             self.due = self.steps + int(np.clip(1000 * self.measure(m, d, phase) / 2, 1, 1000 * self.cap / 2))
+
+    def note(self, kind, phase, what):
+        self.events.setdefault(kind, (self.steps, phase, what))
 
     def measure(self, m, d, phase):
         held, least = phase in ("lift_carry", "carry_out"), self.cap
@@ -606,9 +640,10 @@ class Monitor:
         by, shelf = [self.label(g) for g in self.by_geoms], [self.label(g) for g in self.shelf_geoms]
         gap = {f"{who}~{what}": None if (x := least(who, names)) is None else [round(x[0], 2), x[1]]
                for who in ("arm", "item") for what, names in (("bystander", by), ("shelf", shelf))}
-        return dict(contact_mm=round(self.contact, 3), contact_with=self.where, support_mm=round(self.support, 3), pushed_mm=round(self.pushed, 2),
+        return dict(name=self.name, contact_mm=round(self.contact, 3), contact_with=self.where, support_mm=round(self.support, 3), pushed_mm=round(self.pushed, 2),
                     drift_mm=round(self.drift, 3), drift_of=self.drifted, tilt_until_out=round(self.tilt, 2), out=self.out,
                     back_in_mm=round(self.back, 1) if self.out else None, sampled_steps=self.steps,
+                    swing_mm=self.swing, swing_contact_mm=self.swing_contact, slid_mm=self.slid, events=self.events,
                     **(dict(gap_mm=gap, gap_cap_mm=1000 * self.cap, gap_samples=self.checks,
                             gap_each_mm={f"{a}~{b}": round(1000 * v, 2) for (a, b), v in sorted(self.near.items())}) if self.gaps else {}))
 
