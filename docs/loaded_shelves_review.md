@@ -99,7 +99,7 @@ All 60 of those stockings loaded, and 86 to 93% of single requests still pass. T
 - **Practice and test share the simulator,** the item models and the kind of disturbance. Only the random draws differ.
 - **Baselines used fewer practice shelves.** The policies without repair were chosen on 16 shelves, the final ones on 32. The repaired policies chosen on 16 are in the table, for a like-for-like comparison.
 - **Mixed baselines used 4 candidates per recipe,** the uniform ones up to 6.
-- **What a stronger claim needs.** To find a true difference of 5% against 1% of shelves between two methods takes about 280 paired stockings; 3% against 1% takes about 750. To show at least 95% complete shelves with 95% confidence takes 59 stockings without any failure.
+- **What a stronger claim needs.** To find a true difference of 5% against 1% of shelves between two methods takes about 307 paired stockings; 3% against 1% takes about 843 (corrected on 26 December 2026: the first version, 280 and 750, treated the number of disagreeing shelves as fixed). To show at least 95% complete shelves with 95% confidence takes 59 stockings without any failure.
 
 ## The older stress tests
 

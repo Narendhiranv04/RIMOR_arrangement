@@ -7,7 +7,8 @@ same seeds. Across two loadings the same seed means the same disturbance and fri
 """
 import argparse
 import json
-from math import comb
+from functools import lru_cache
+from math import comb, exp, lgamma, log
 from pathlib import Path
 
 import numpy as np
@@ -36,19 +37,41 @@ def exact_gain(up, down, n, level=0.95):
     return [round(ul - dh, 3), round(uh - dl, 3)]
 
 
-def needed(p, q, power=0.8, alpha=0.05, most=20000):
-    """Shelves for the exact two-sided sign test to find a paired difference, when the two disagree on shares p (new only) and q (old only)."""
-    from math import log, exp, lgamma
-    lb = lambda n, k: lgamma(n + 1) - lgamma(k + 1) - lgamma(n - k + 1)
-    r = p / (p + q)
+@lru_cache(None)
+def most_losses(m, alpha):
+    """Most wins of the lesser side, among m disagreements, with which the two-sided sign test is still significant. -1: none."""
+    c, tail = -1, 1                                                             # tail: sum of comb(m, j) up to c + 1
+    while 2 * tail <= alpha * 2 ** m:
+        c += 1
+        tail += comb(m, c + 1)
+    return c
 
-    def works(m):                                                               # chance that m disagreements are significant
-        c = -1
-        while 2 * sum(comb(m, j) for j in range(c + 2)) / 2 ** m <= alpha:
-            c += 1
-        return 0.0 if c < 0 else sum(comb(m, k) * r ** k * (1 - r) ** (m - k) for k in range(m - c, m + 1))
-    m = next(m for m in range(1, 2000) if works(m) >= power)
-    return min(most, int(np.ceil(m / (p + q))))
+
+@lru_cache(None)
+def conditional(m, r, alpha):
+    """Chance of a significant result when m shelves disagree and each favours the second method with chance r. Both tails count."""
+    c = most_losses(m, alpha)
+    return sum(binom(k, m, r) + binom(m - k, m, r) for k in range(c + 1))
+
+
+def power(n, p, q, alpha=0.05):
+    """Chance that the exact two-sided sign test on n shelves is significant, when the second method alone is complete on a share p of
+    them and the first alone on a share q. The number of shelves that disagree is random itself: Binomial(n, p + q)."""
+    return sum(binom(m, n, p + q) * conditional(m, p / (p + q), alpha) for m in range(n + 1))
+
+
+def binom(k, n, p):
+    if p in (0, 1):
+        return float(k == n * p)
+    return exp(lgamma(n + 1) - lgamma(k + 1) - lgamma(n - k + 1) + k * log(p) + (n - k) * log(1 - p))
+
+
+def needed(p, q, goal=0.8, alpha=0.05, most=20000):
+    """The first number of shelves with which that test finds the difference with chance `goal`. A plan, not a result."""
+    n = 1
+    while n < most and power(n, p, q, alpha) < goal:
+        n += 1
+    return n
 
 
 def figures(reports, shown, to, names):
