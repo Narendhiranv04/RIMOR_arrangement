@@ -68,12 +68,12 @@ def job(j):
     q, x, inner = e.q_now().copy(), e.obj_pos(name)[0], extent_x(o, b.xpos, b.xmat.reshape(3, 3))
     size = o["size"] * (2 ** 0.5 if o["shape"] == "box" else 1)
     reach = float(np.hypot(o["height"] / 2 + abs(s._relative(name)[0]), size)) + float(np.linalg.norm(s._relative(name)[1:]))   # farthest point of the item from the hand
-    out = dict(target=target, how=how, seed=seed, held=float(np.linalg.norm(s._relative(name))) < 0.05, reach_mm=round(1000 * reach, 1), path=None)
+    out = dict(target=target, how=how, seed=seed, held=bool(np.linalg.norm(s._relative(name)[1:]) < 0.03 and abs(s._relative(name)[0]) < o["height"] / 2), reach_mm=round(1000 * reach, 1), path=None)
     if out["held"]:
         for m in MARGINS:
             more, went = onward(s, name, q, (x - FRONT + reach + m) if how == "clear" else (inner - FRONT + m + 0.002))
             enough = went >= ((x - FRONT + reach + m) if how == "clear" else inner - FRONT + m) - 1e-6
-            out.update(margin=m, further_mm=round(1000 * went, 1), enough=enough)
+            out.update(margin=m, further_mm=round(1000 * went, 1), enough=bool(enough))
             if not enough:
                 continue
             s.carried, e._check_width = W["held"], None

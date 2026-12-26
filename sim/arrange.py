@@ -22,13 +22,14 @@ from pathlib import Path
 import numpy as np
 
 from .robust import key_of
-from .trials import OUT, CELL, Wrong, freeze, index, library, limit_ways, make, mend, perfect, ready, replay_all, rows_of, setup_of
+from .trials import OUT, CELL, Wrong, freeze, index, library, limit_ways, make, mend, perfect, ready, replay_all, rows_of, setup_of, store, wider
 
-SCALE, PRACTICE, SEEDS = 1.5, 12, 40                    # practice shelves of the arms: pose errors, how many, first seed
+SCALE, PRACTICE, SEEDS = 2.0, 12, 40                    # practice shelves of the arms: pose errors, how many, first seed
+WIDE = 0.006                                            # m further open on each side than the source, in every arm: a box that landed aside is not hit on the way in
 FIRST = 4                                               # shelves every new loading plan is tried on before the others
-RECIPES = (("t0", dict(state="mean", exit=OUT, creep=0.004, grip=1, way="all")), ("t1", dict(state="mean", mix=1, exit=OUT, creep=0.004, grip=0.5, way="all")),
-           ("u0", dict(state="mean", exit=OUT, creep=0.004, grip=1, way="box")), ("v0", dict(state="mean", exit=OUT, creep=0.004, grip=1, way="soft")),
-           ("v1", dict(state="mean", mix=1, exit=OUT, creep=0.004, grip=0.5, way="soft")))
+RECIPES = (("t0", dict(state="mean", exit=OUT, creep=0.004, grip=1, wide=WIDE, way="all")), ("t1", dict(state="mean", mix=1, exit=OUT, creep=0.004, grip=0.5, wide=WIDE, way="all")),
+           ("u0", dict(state="mean", exit=OUT, creep=0.004, grip=1, wide=WIDE, way="box")), ("v0", dict(state="mean", exit=OUT, creep=0.004, grip=1, wide=WIDE, way="soft")),
+           ("v1", dict(state="mean", mix=1, exit=OUT, creep=0.004, grip=0.5, wide=WIDE, way="soft")))
 
 
 class Purse:
@@ -73,7 +74,6 @@ def load_path(job):
 
 def loading(setup, cells, order, ways, folder, purse, workers, known=None, mixes=(0, 1)):
     """cell -> steps for every item, and the cells for which none was found."""
-    from .trials import store
     got = dict(known or {})
     folder.mkdir(parents=True, exist_ok=True)
     for mix in mixes:
@@ -202,9 +202,9 @@ def improve(S, lib, shelves, rows_file, purse, workers, group=12):
             cs = [c for c in L.get(t, []) if all((shelves[s]["stand"], t, c["path"]) in rows for s in good)]
             if cs:
                 for i, (name, how) in enumerate(mend(t, cs, rows, shelves, good, S["least"][key_of(t)], S["moves"], k).items()):
-                    jobs.append((t, name, dict(how, way=(("all", "soft", None), ("soft", "box", None))[k % 2][i % 3]), file(t, name)))
+                    jobs.append((t, name, dict(how, wide=(WIDE, WIDE, WIDE / 2, WIDE)[(i + k) % 4], way=(("all", "soft", None), ("soft", "box", None))[k % 2][i % 3]), file(t, name)))
             else:
-                jobs += [(t, f"g{k}{i}", dict(state=good[(k + i) % len(good)], mix=200 + 10 * k + i, exit=OUT, creep=0.004, grip=0.5, way=w), file(t, f"g{k}{i}")) for i, w in enumerate(("soft", None))]
+                jobs += [(t, f"g{k}{i}", dict(state=good[(k + i) % len(good)], mix=200 + 10 * k + i, exit=OUT, creep=0.004, grip=0.5, wide=WIDE, way=w), file(t, f"g{k}{i}")) for i, w in enumerate(("soft", None))]
         planned(jobs)
         score()
         print("repair", k, "without a perfect path:", open_targets()[0], "spent", round(purse.spent), flush=True)
@@ -244,20 +244,16 @@ if __name__ == "__main__":
         paths = {c: steps_of(Path(S["loading"]) / f"r{c[0]}c{c[1]}.npz")[-1] for c in cells}
         lib = a.out / "lib"
         if a.known and not lib.exists():
-            import shutil
             for t, c in next(iter(json.loads(a.known.read_text())["policies"].values())).items():
                 r, q = t.split(",")
                 (lib / f"r{r}c{q}").mkdir(parents=True)
-                for e in (".npz", ".json"):
-                    shutil.copy(Path(c["file"]).with_suffix(e), lib / f"r{r}c{q}" / f"a_known{e}")
-                f = lib / f"r{r}c{q}" / "a_known.json"
-                f.write_text(json.dumps(dict(json.loads(f.read_text()), name="a_known")))
+                for name, more in (("a_known", 0), ("a_wide", WIDE)):
+                    store(lib / f"r{r}c{q}" / f"{name}.npz", wider(steps_of(c["file"]), more), dict(target=(int(r), int(q)), name=name, cpu_s=0))
     elif (a.out / "S.json").exists():                                           # a stopped run
         S = setup_of(a.out / "S.json")
         paths, trial = {tuple(c): steps_of(a.out / "loading" / f"r{c[0]}c{c[1]}.npz")[-1] for c in S["layout"]}, Path(S["trial"])
         lib, cells, order = a.out / "lib", [tuple(c) for c in S["layout"]], [tuple(c) for c in S["unload"]]
     else:
-        from .trials import store
         S, paths, trial = arrange(a, S, purse)
         lib, cells, order = a.out / "lib", [tuple(c) for c in S["layout"]], [tuple(c) for c in S["unload"]]
         (a.out / "loading").mkdir(exist_ok=True)

@@ -330,11 +330,18 @@ def paths_in(policy):
     return [(None, t, c) for t, c in cell(policy).items() if c], {t: c["path"] if c else None for t, c in cell(policy).items()}       # an item without a path: its requests fail
 
 
+def wider(steps, more):
+    """The same paths with the fingers opened further before every grip (m on each side). It is not checked against the neighbours here: contact on the
+    practice shelves decides."""
+    return [[(ph, v + 2 * more if ph == "open" else v) for ph, v in p] for p in steps]
+
+
 def make(job):
     target, name, how, file = job
     t0, how = time.process_time(), dict(how)
-    state = how.pop("state", None)
+    state, wide = how.pop("state", None), how.pop("wide", 0)
     steps, rec = plan(target, None if state is None else W["states"][state], **how)
+    steps, how = steps and wider(steps, wide), dict(how, wide=wide)
     about = dict(target=target, name=name, recipe=dict(how, state=state), **rec, cpu_s=round(time.process_time() - t0, 1))
     file.parent.mkdir(parents=True, exist_ok=True)
     if steps:
