@@ -95,6 +95,33 @@ def summary(targets, x, loaded):
     return out
 
 
+def detail(policy, targets, x, shelves, first, rows):
+    """Beside the score: why requests failed (first reason of the replay, by relocations or the delivery), the stricter tests, and what the
+    replays did. strict_complete: shelves on which every request also passes that stricter test."""
+    each = policy if all(isinstance(v, dict) for v in policy.values()) else {first + i: policy for i in range(len(x))}
+    why, strict, whole, moves, cpu, worst = {}, {}, {}, 0, 0.0, 0
+    for i in range(len(x)):
+        s, got = first + i, []
+        if not shelves[s]["ok"] or s not in each:
+            continue
+        for t in targets:
+            r = rows.get((shelves[s]["state"], t, each[s][t])) if each[s][t] else None
+            if r is None:
+                k = "no plan in the time limit" if each[s][t] is None else "unknown"
+                why[k] = why.get(k, 0) + 1
+                continue
+            got.append(r)
+            moves, cpu, worst = moves + r["planned"], cpu + r["cpu_s"], max(worst, r["transfers"])
+            if not r["ok"]:
+                k = f"{r['reasons'][0]['why']} ({'delivery' if r['step'] == r['planned'] else 'relocation'})" if r["reasons"] else "relocations not finished"
+                why[k] = why.get(k, 0) + 1
+        for k in ("contact", "drift", "one_way", "all"):
+            hit = [bool(r["ok"] and (r["strict"] or {}).get(k)) for r in got]
+            strict[k] = strict.get(k, 0) + sum(hit)
+            whole[k] = whole.get(k, 0) + (len(hit) == len(targets) and all(hit))
+    return dict(failures=dict(sorted(why.items(), key=lambda kv: -kv[1])), strict_requests=strict, strict_complete=whole, relocations_planned=moves, most_relocations=worst, replay_cpu_s=round(cpu))
+
+
 def paired(a, b):
     """Complete shelves of b against a on the same shelves: gain, bootstrap interval over shelves and the exact two-sided sign test."""
     from math import comb
@@ -192,7 +219,7 @@ def first_paths(setup, out):
 
 
 # which candidates each frozen policy may use, and how it chooses
-KINDS = dict(first=("first",), a=("first", "a"), b=("first", "b"), bg=("first", "b", "g"), all=("first", "a", "b", "g"))
+KINDS = dict(first=("first",), a=("first", "a"), b=("first", "b"), ab=("first", "a", "b"), bg=("first", "b", "g"), all=("first", "a", "b", "g"))
 
 
 def mend(t, cs, rows, shelves, good, least, moves, k):
@@ -388,7 +415,9 @@ if __name__ == "__main__":
     ap.add_argument("--shelves", type=Path)
     ap.add_argument("--split", choices=SPLITS, default="practice")
     ap.add_argument("--n", type=int, default=16)
+    ap.add_argument("--together", action="store_true", help="score: stop a target at any perfect path, not at one per family")
     ap.add_argument("--rounds", type=int, default=3)
+    ap.add_argument("--first", type=int, default=0, help="repair: number of the first round; one that was used names files that exist")
     ap.add_argument("--policies", type=Path)
     ap.add_argument("--only", help="names of policies, or of candidates to make")
     ap.add_argument("--rows", type=Path, nargs="+")
@@ -419,7 +448,7 @@ if __name__ == "__main__":
     if a.do == "repair":
         good = [s for s in seeds if shelves[s]["ok"]]
         states = {s: shelves[s]["full"] for s in good}
-        for k in range(a.rounds):
+        for k in range(a.first, a.first + a.rounds):
             lib, rows, jobs = library(a.lib), index(rows_of([a.out])), []
             for t, cs in lib.items():
                 if perfect(cs, t, shelves, good, rows) is None:
@@ -438,11 +467,15 @@ if __name__ == "__main__":
         lib = library(a.lib)
         expected(targets, shelves, a.n, first)
         good, n, skipped = [s for s in seeds if shelves[s]["ok"]], 0, 0
-        groups = [(t, [c for c in cs if c["name"] == "first" or c["name"][0] == g]) for t, cs in lib.items() for g in sorted({c["name"][0] for c in cs if c["name"] not in ("first",) and c["name"][0] != "g"})]
+        groups = [(t, [c for c in cs if c["name"] == "first" or c["name"][0] == g]) for t, cs in lib.items() for g in sorted({c["name"][0] for c in cs} - {"f", "g"}) or "f"]
+        if a.together:                                                         # more shelves: one family, best on the shelves so far first, a target ends with a perfect path
+            known = index(rows_of([a.out]))
+            wins = lambda t, c: sum(bool((r := known.get((shelves[s]["state"], t, c["path"]))) and r["ok"]) for s in good)
+            groups = [(t, sorted(cs, key=lambda c: (-wins(t, c), c["transfers"], c["name"]))) for t, cs in lib.items()]
         for k in range(max(len(cs) for _, cs in groups)):                      # one more candidate of each family at a time
             rows, jobs = index(rows_of([a.out])), []
             for t, cs in groups:
-                cs = sorted(cs, key=lambda c: (c["name"] != "first", c["name"]))
+                cs = cs if a.together else sorted(cs, key=lambda c: (c["name"] != "first", c["name"]))
                 if k < len(cs):
                     full = perfect(cs, t, shelves, good, rows)
                     if full is not None and full <= cs[k]["transfers"]:
@@ -480,8 +513,8 @@ if __name__ == "__main__":
             if a.only and name not in a.only.split(","):
                 continue
             order, X[name] = table(paths_in(p)[1], S["moves"], shelves, a.n, first, rows, items, S["id"])
-            out[name] = summary(order, X[name], [shelves[s]["ok"] for s in seeds])
+            out[name] = dict(summary(order, X[name], [shelves[s]["ok"] for s in seeds]), **detail(paths_in(p)[1], order, X[name], shelves, first, rows))
         a.out.write_text(json.dumps(dict(setup=S["id"], name=S["name"], split=a.split, policies=out, tables={k: np.nan_to_num(x, nan=-1).astype(int).tolist() for k, x in X.items()},
                                          targets=order), indent=1))
         for k, v in out.items():
-            print(f"{k:16s} complete {v['complete']}/{v['shelves']} {v['complete_ci']} loaded {v['loaded']} worst {v['worst_target']} requests {v['requests']} known {v['rows_known']}/{v['rows_expected']}")
+            print(f"{k:16s} complete {v['complete']}/{v['shelves']} {v['complete_ci']} loaded {v['loaded']} worst {v['worst_target']} requests {v['requests']} known {v['rows_known']}/{v['rows_expected']} {v['failures']}")
