@@ -405,10 +405,32 @@ def setup_of(file):
     return s
 
 
+def film(setup, rec, target, file, to):
+    """Eight frames of one request from a recorded shelf, evenly spread over the motion, in two rows. Returns the replayed row."""
+    import mujoco
+    from PIL import Image
+    from .replay import steps_of
+    from .shelves import Rig
+    rig, seen = Rig(setup["layout"], setup["inventory"]), []
+    e = rig.s.e
+    row = rig.run(target, steps_of(file), rec["full"], rec["friction"], setup["moves"], stop=True,
+                  frames=lambda s: seen.append(e.data.qpos.copy()) if not seen or np.max(np.abs(seen[-1] - e.data.qpos)) > 0.04 else None)
+    view, cam, d, tiles = mujoco.Renderer(e.model, 720, 960), mujoco.MjvCamera(), mujoco.MjData(e.model), []
+    cam.lookat[:], cam.distance, cam.azimuth, cam.elevation = [0.35, -0.05, 0.66], 1.25, 20, -48
+    for k in np.linspace(0, len(seen) - 1, 9).astype(int)[1:]:
+        d.qpos[:] = seen[k]
+        mujoco.mj_forward(e.model, d)
+        view.update_scene(d, cam)
+        tiles.append(view.render())
+    Image.fromarray(np.vstack([np.hstack(tiles[:4]), np.hstack(tiles[4:])])).resize((1600, 600)).save(to)
+    return row
+
+
 if __name__ == "__main__":
     from .shelves import SPLITS, read
     ap = argparse.ArgumentParser()
-    ap.add_argument("do", choices=("make", "score", "repair", "freeze", "online", "test", "report"))
+    ap.add_argument("do", choices=("make", "score", "repair", "freeze", "online", "test", "report", "film"))
+    ap.add_argument("--request", help="film: seed,row,column; --only names the policy")
     ap.add_argument("--setup", required=True)
     ap.add_argument("--recipes", default="nominal,loaded")
     ap.add_argument("--lib", type=Path)
@@ -500,6 +522,11 @@ if __name__ == "__main__":
         a.out.write_text(json.dumps(dict(P, setup=S["id"], split=a.split, n=a.n), indent=1))
         for k, v in P["practice"].items():
             print(k, v)
+    elif a.do == "film":
+        s, *t = map(int, a.request.split(","))
+        c = paths_in(json.loads(a.policies.read_text())["policies"][a.only])[0]
+        r = film(S, shelves[s], tuple(t), next(c for q, u, c in c if q in (None, s) and u == tuple(t))["file"], a.out)
+        print(a.request, "ok" if r["ok"] else "FAIL", r["transfers"], "relocations", r["reasons"])
     elif a.do == "test":
         P = json.loads(a.policies.read_text())
         jobs = [(s, t, c["path"], c["file"], S["moves"]) for s in seeds for n, p in P["policies"].items() if not a.only or n in a.only.split(",")
