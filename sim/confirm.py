@@ -1,10 +1,10 @@
 """Frozen arms of sim.arrange on new stockings, compared shelf by shelf.
 
-  python -m sim.confirm run    --inventory mixed100 --base base/mixed100/S.json --arms arms/mixed100_{A,B,D,C} --first 1100 --n 30 --pose 2 --rub 1 --to test
+  python -m sim.confirm run    --inventory mixed100 --arms arms/mixed100_{A,B,R,D,C} --first 1100 --n 30 --pose 2 --rub 1 --to test
   python -m sim.confirm report --to test --out confirm.json
 
 The unit is one stocking: complete if every item of the inventory is served from it, each request from the same recorded state. All arms get the
-same draws, by item: how item k sat in the hand, and the friction. A and B also share the shelves themselves, because they share the loading.
+same draws, by item: how item k sat in the hand, and the friction. R has another starting layout; A and B also share the shelves themselves, because they share the loading.
 A stocking that failed counts as not served, and so does an item without a path. Missing rows stop the report. Arm W is the policy of A with the
 fingers opened wider and nothing else.
 """
@@ -19,7 +19,7 @@ import numpy as np
 from .robust import clopper, key_of
 from .trials import FORMAT, Wrong, index, replay_all, rows_of, setup_of
 
-ARMS = "AWBDC"
+ARMS = "RAWBDC"
 
 
 def paired(d, times=10000):
@@ -68,12 +68,13 @@ def run(a):
     root, seeds, cond = a.to / a.inventory, range(a.first, a.first + a.n), f"pose{a.pose:g}_rub{a.rub:g}"
     for folder in a.arms:
         arm = folder.name[-1]
-        S, P = setup_of(a.base if arm in "AB" else folder / "S.json"), json.loads((folder / "policy.json").read_text())["policies"][arm]
+        P = json.loads((folder / "policy.json").read_text())
+        S, P = setup_of(folder / "S.json" if arm in "DC" else P["base"]), P["policies"][arm]
         shared, out = root / ("AB" if arm in "AB" else arm) / cond, root / cond
         cells, order = [tuple(c) for c in S["layout"]], [tuple(c) for c in S["unload"]]
         paths = {c: steps_of(Path(S["loading"]) / f"r{c[0]}c{c[1]}.npz")[-1] for c in cells}
         fill(cells, S["inventory"], order, paths, seeds, shared, a.workers, square=True, scale=a.pose, rub=a.rub)
-        shelves = read(shared, "test")
+        shelves = read(shared)
         policies = {arm: P}
         if arm == "A":
             W = {}
@@ -92,7 +93,7 @@ def run(a):
                   "outside after leaving", int(one.sum()), why, flush=True)
 
 
-def report(files, pairs=("CB", "DB", "CD", "BW", "WA", "BA", "CA")):
+def report(files, pairs=("CB", "DB", "CD", "BR", "BW", "WA", "BA", "CA")):
     got = {}
     for f in files:
         r = json.loads(Path(f).read_text())
@@ -132,7 +133,7 @@ def paired_requests(pairs, times=10000):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("do", choices=("run", "report"))
-    ap.add_argument("--inventory"), ap.add_argument("--base", type=Path), ap.add_argument("--arms", type=Path, nargs="+")
+    ap.add_argument("--inventory"), ap.add_argument("--arms", type=Path, nargs="+")
     ap.add_argument("--first", type=int), ap.add_argument("--n", type=int), ap.add_argument("--pose", type=float, default=2), ap.add_argument("--rub", type=float, default=1)
     ap.add_argument("--to", type=Path, required=True), ap.add_argument("--out", type=Path), ap.add_argument("--workers", type=int, default=6)
     a = ap.parse_args()

@@ -506,12 +506,13 @@ def score(M, kinds, cells, k=3):
     return (stuck, int(n.max()), int((n > k).sum()), int(n.sum())), need, order
 
 
-def climb(M, kinds, cells, evals, rnd, free):
-    """Local search: swap two items of different classes, or (free) put an item in an empty cell. Equal scores are accepted."""
+def climb(M, kinds, cells, evals, rnd, free, enough=None):
+    """Local search: swap two items of different classes, or (free) put an item in an empty cell. Equal scores are accepted.
+    enough: stop at the first layout that can be loaded and serves every item within this many relocations."""
     cells, n = list(cells), 1
     best = score(M, kinds, cells)[0]
     trace = [(1, best)]
-    while n < evals:
+    while n < evals and not (enough is not None and best[0] == 0 and best[1] <= enough):
         new, i = list(cells), rnd.randrange(len(cells))
         if free and rnd.random() < 0.5:
             new[i] = rnd.choice([c for c in range(36) if c not in cells])
@@ -560,9 +561,9 @@ def search(a):
         t1, tests = time.process_time(), M.tests.value
         cells, rnd = begin(a.arm, seed, M, objs, kinds, known, base)
         first = score(M, kinds, cells)[0]
-        cells, trace = (cells, []) if a.arm == "random" else climb(M, kinds, cells, a.evals, rnd, a.arm != "assign")
+        cells, trace = (cells, []) if a.arm == "random" else climb(M, kinds, cells, a.evals, rnd, a.arm != "assign", a.enough)
         v, need, order = score(M, kinds, cells)
-        rows.append(dict(inventory=a.inventory, arm=a.arm, seed=seed, evals=1 if a.arm == "random" else a.evals, start=first, score=v, mean=v[3] / len(objs),
+        rows.append(dict(inventory=a.inventory, arm=a.arm, enough=a.enough, seed=seed, evals=1 if a.arm == "random" else a.evals, start=first, score=v, mean=v[3] / len(objs),
                          counts=[int((need == k).sum()) for k in range(5)], layout=[CELLS[c] for c in cells], unload=[CELLS[c] for c in order],
                          least={"%d,%d" % CELLS[c]: int(need[c]) for c in cells}, trace=trace, states=M.tests.value - tests, cpu_s=round(time.process_time() - t1, 2)))
         if a.arm != "random":
@@ -708,6 +709,7 @@ if __name__ == "__main__":
     ap.add_argument("--arm", choices=("random", "assign", "joint", "simple"))
     ap.add_argument("--seeds", type=int, nargs=2, default=(0, 5), help="first and one past the last")
     ap.add_argument("--evals", type=int, default=100_000)
+    ap.add_argument("--enough", type=int, help="search: stop at the first layout within this many relocations per item")
     ap.add_argument("--items", type=int, default=20)
     ap.add_argument("--moves", type=int, default=3)
     ap.add_argument("--limit", type=float, default=200, help="witness: CPU seconds per request")

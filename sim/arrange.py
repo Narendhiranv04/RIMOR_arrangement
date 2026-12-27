@@ -1,9 +1,10 @@
 """One way of improving a stocked shelf, from the starting layout to frozen paths, within a budget of CPU seconds.
 
-  python -m sim.arrange --base S.json --arm A|B|D|C --budget 9000 --out arms/mixed2_D
+  python -m sim.arrange --base S.json --arm A|B|R|D|C --budget 9000 --out arms/mixed2_D
 
     A   layout and loading as they are. Paths planned, repaired and chosen one item at a time, as in the last phase
     B   the same, and the motions know what goes wrong: fingers opened wider, items gripped from near the direction they were loaded in
+    R   as B, for another starting layout: one that keeps to K but was not improved any further (sim.mixed search --enough K)
     D   the same cells. New loading directions and order (sim.direct), then the same repair
     C   items may also change their cells: swaps and moves to empty cells, then the same repair
 
@@ -148,10 +149,10 @@ def on_trial(crew, cells, order, ways, folder):
 
 def found(a, base, purse):
     """Arm 0: the starting setup of an inventory. The layouts of sim.mixed search are tried from the best score on, the seed deciding between
-    equals; the first that can be stocked and for which every item gets a path is taken. base: a setup with the tables and route lists. Loading directions are those the paths happen to have."""
+    equals (by seed alone if the search stopped at the first layout within K); the first that can be stocked and for which every item gets a path is taken. base: a setup with the tables and route lists. Loading directions are those the paths happen to have."""
     from .direct import approach_of
     from .shelves import read
-    for n, w in enumerate(sorted(json.loads(a.search.read_text()), key=lambda w: (w["score"], w["seed"]))):
+    for n, w in enumerate(sorted(json.loads(a.search.read_text()), key=lambda w: (w["score"] if w.get("enough") is None else 0, w["seed"]))):
         folder = a.out / f"try{n}"
         folder.mkdir(parents=True, exist_ok=True)
         (folder / "L.json").write_text(json.dumps({k: w[k] for k in ("layout", "unload", "least", "score", "seed", "inventory")}))
@@ -343,7 +344,7 @@ def improved(a, S, purse, known):
     from .shelves import SPLITS, fill, read
     start, recipes = S["layout"], OLD if a.arm == "A" else RECIPES
     while True:
-        if a.arm in "AB":
+        if a.arm in "ABR":
             paths, trial, crew, home = {tuple(c): steps_of(Path(S["loading"]) / f"r{c[0]}c{c[1]}.npz")[-1] for c in S["layout"]}, a.out / "shelves", None, a.out
         else:
             S, paths, trial, crew = take(a, S, purse)
@@ -381,7 +382,7 @@ def improved(a, S, purse, known):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--base", required=True, help="the setup of the starting layout. `loading`: folder with one loading path per cell")
-    ap.add_argument("--arm", choices="0ABCD", required=True)
+    ap.add_argument("--arm", choices="0ABRCD", required=True)
     ap.add_argument("--budget", type=float, required=True, help="CPU seconds")
     ap.add_argument("--search", type=Path, help="0: the output of sim.mixed search")
     ap.add_argument("--known", type=Path, help="policy file with paths of the starting layout. An arm may use them for the items that stay in their cells")
@@ -398,5 +399,5 @@ if __name__ == "__main__":
         raise SystemExit
     P = improved(a, S, purse, next(iter(json.loads(a.known.read_text())["policies"].values())) if a.known else {})
     purse.pay("main process", time.process_time() - purse.mine)
-    (a.out / "policy.json").write_text(json.dumps(dict(P, spent=round(purse.spent), budget=a.budget), indent=1))
+    (a.out / "policy.json").write_text(json.dumps(dict(P, base=str(a.base), spent=round(purse.spent), budget=a.budget), indent=1))
     print("frozen", a.arm, "served on practice", P["practice"], "spent", round(purse.spent), "of", a.budget, flush=True)

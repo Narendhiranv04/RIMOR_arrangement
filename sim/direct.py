@@ -12,8 +12,9 @@ So every box gets a loading direction (one of 16 yaws), and the relocation model
 
 Both are the same exact route lists, filtered by yaw, so the relocation bound is that of the model without restrictions. An item for which no
 direction works is free: it is handled as before. `--who all` gives cylinders a direction as well, which leaves their error along the fingers.
-The search minimises, in this order: items that cannot be loaded; items not served within K; free items; the reserve, which is the number
-of items not served within K when every item is one width class (2 to 4 mm in radius) larger; relocations; items that left their cell.
+The search minimises, in this order: items that cannot be loaded; items not served within K; free items; the expected failures, a sum over items
+that grows with the relocations each needs (`LOAD`); the reserve, which is the number of items not served within K when every item is one width
+class (2 to 4 mm in radius) larger; items that left their cell.
 Combinations of item, cell and direction for which no loading path was found or which failed when executed can be excluded (`banned`). That is
 experience with one planner, not a proof.
 
@@ -29,6 +30,7 @@ import numpy as np
 
 from .mixed import CELLS, LEVELS, OUT, Moves, kind, smallest
 
+LOAD = 0, 1, 4, 6                                     # weight of an item that needs 0 to 3 relocations: how requests failed in development, relative to none
 YAWS, NEAR, FREE = 16, 1, 16                          # yaw k: the hand stands at 22.5 k degrees as seen from the item; FREE: no direction
 
 
@@ -50,7 +52,7 @@ def risk(box, turn):
 
 class Directed:
     """Relocation counts with a direction for some items. Class k + 6 (d + 1) is class k restricted to direction d."""
-    banned, wanted = frozenset(), ()
+    banned, wanted, weights = frozenset(), (), LOAD
 
     def __init__(self, parts, near=NEAR):
         by = {}
@@ -86,7 +88,7 @@ class Directed:
             n2 = self.use.all(self.at([q + (q % 3 < 2) for q in kinds], cells, ways), k)[0]
             reserve = int((n2 > k).sum())
         bad = sum((i, c, d) in self.banned for i, (c, d) in enumerate(zip(cells, ways)))
-        return (stuck + bad, late, sum(d == FREE for d, w in zip(ways, self.wanted) if w), reserve, int(n.sum()), away), need, order
+        return (stuck + bad, late, sum(d == FREE for d, w in zip(ways, self.wanted) if w), sum(self.weights[min(x, 3)] for x in n.tolist()), reserve, away), need, order
 
 
 def search(M, kinds, wanted, cells, ways, k, evals, seed, what):
