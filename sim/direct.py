@@ -31,6 +31,7 @@ import numpy as np
 from .mixed import CELLS, LEVELS, OUT, Moves, kind, smallest
 
 LOAD = 0, 1, 4, 6                                     # weight of an item that needs 0 to 3 relocations: how requests failed in development, relative to none
+STAY = 0.25                                           # what it costs, in the same unit, that an item leaves a cell where the planner has served it
 YAWS, NEAR, FREE = 16, 1, 16                          # yaw k: the hand stands at 22.5 k degrees as seen from the item; FREE: no direction
 
 
@@ -121,10 +122,12 @@ def search(M, kinds, wanted, cells, ways, k, evals, seed, what):
     return best, *keep, trace
 
 
-def anneal(M, kinds, cells, k, evals, seed, hot=3.0, cold=0.25):
+def anneal(M, kinds, cells, k, evals, seed, hot=3.0, cold=0.1, stay=STAY):
     """Cells with few expected failures (`LOAD`), without directions, by simulated annealing: swaps of two items of different classes and moves to
-    empty cells. An item that is not served within K counts 20, one that cannot be loaded 100. Returns (energy, cells) of the best layout seen."""
+    empty cells. An item that is not served within K counts 20, one that cannot be loaded 100. stay: what it costs that an item leaves the cell it
+    starts in. The planner has served it there; in a new cell it may not, although the model says so. Returns (energy, cells) of the best layout seen."""
     rnd, cells, cost = random.Random(seed), list(cells), (*M.weights[:k + 1], *[20] * 4)
+    start = list(cells)
 
     def energy(c):
         at = [-1] * 36
@@ -132,7 +135,7 @@ def anneal(M, kinds, cells, k, evals, seed, hot=3.0, cold=0.25):
             at[x] = q
         need, stuck, _ = M.use.all(at, k)
         out = sum((i, x, FREE) in M.banned for i, x in enumerate(c))           # given up for this item in every direction
-        return 100 * (stuck + out) + sum(cost[min(n, k + 1)] for n in need.tolist() if n >= 0)
+        return 100 * (stuck + out) + sum(cost[min(n, k + 1)] for n in need.tolist() if n >= 0) + stay * sum(x != y for x, y in zip(c, start))
     now = energy(cells)
     best = now, list(cells)
     for n in range(evals):
@@ -140,7 +143,7 @@ def anneal(M, kinds, cells, k, evals, seed, hot=3.0, cold=0.25):
         if rnd.random() < 0.5:
             c[i] = rnd.choice([x for x in range(36) if x not in c])
         else:
-            j = rnd.choice([j for j in range(len(c)) if kinds[j] != kinds[i]])
+            j = rnd.choice([j for j in range(len(c)) if j != i])
             c[i], c[j] = c[j], c[i]
         v = energy(c)
         if v <= now or rnd.random() < np.exp((now - v) / (hot * (cold / hot) ** (n / evals))):

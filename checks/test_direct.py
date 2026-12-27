@@ -69,12 +69,12 @@ class Direct(unittest.TestCase):
 
             def energy(c):
                 need, stuck, _ = M.use.all(M.at(kinds, c, [FREE] * 4), 2)
-                return 100 * (stuck + sum((i, x, FREE) in M.banned for i, x in enumerate(c))) + sum((0, 1, 4, 20)[min(n, 3)] for n in need.tolist() if n >= 0)
+                return 100 * (stuck + sum((i, x, FREE) in M.banned for i, x in enumerate(c))) + sum((0, 1, 4, 20)[min(n, 3)] for n in need.tolist() if n >= 0) + 0.25 * sum(x != y for x, y in zip(c, cells))
             e, c = anneal(M, kinds, cells, 2, 300, seed)
             self.assertEqual((e, len(set(c))), (energy(c), 4))
             self.assertLessEqual(e, energy(cells))
-            M.banned = {(0, c[0], FREE)}
-            self.assertNotEqual(anneal(M, kinds, c, 2, 300, seed)[1][0], c[0])
+            M.banned = {(0, cells[0], FREE)}
+            self.assertNotEqual(anneal(M, kinds, cells, 2, 300, seed)[1][0], cells[0])
 
     def test_against_trying_everything(self):
         seen = set()

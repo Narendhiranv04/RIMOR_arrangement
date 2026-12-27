@@ -116,9 +116,14 @@ def report(files, pairs=("CB", "DB", "CD", "BR", "BW", "WA", "BA", "CA")):
                 least_relocations={i: r["least"] for i, r in arms[n].items()}, failures=why)
         for b, c in pairs:
             both = [i for i in invs if b in full and c in full and i in full[b] and i in full[c]]
-            if not both or any(full[b][i][0] != full[c][i][0] for i in both):
+            if not both:
                 continue
-            cell["contrasts"][f"{b} against {c}"] = dict(paired([full[b][i][1] - full[c][i][1] for i in both]), requests=paired_requests([(full[b][i][2], full[c][i][2]) for i in both]))
+            pick = lambda n, i, k, common: full[n][i][k][[full[n][i][0].index(s) for s in common]]
+            same = {i: [s for s in full[b][i][0] if s in full[c][i][0]] for i in both}      # an arm with fewer stockings has the first ones
+            d = {i: pick(b, i, 1, same[i]) - pick(c, i, 1, same[i]) for i in both}
+            cell["contrasts"][f"{b} against {c}"] = dict(paired(list(d.values())), complete=[int(sum(pick(n, i, 1, same[i]).sum() for i in both)) for n in (b, c)],
+                                                         requests=paired_requests([(pick(b, i, 2, same[i]), pick(c, i, 2, same[i])) for i in both]),
+                                                         without={i: {k: v for k, v in paired([x for j, x in d.items() if j != i]).items() if k in ("gain", "ci", "sign_test")} for i in both} if len(both) > 1 else {})
         out.append(cell)
     return out
 
@@ -148,4 +153,4 @@ if __name__ == "__main__":
             for n, v in c["arms"].items():
                 print("  ", n, "complete", {i: v[:2] for i, v in v["complete"].items()}, "requests", v["requests"], "one-way", v["one_way_requests"], v["one_way_complete"], "relocations", v["least_relocations"], v["failures"])
             for n, v in c["contrasts"].items():
-                print("  ", n, {k: v[k] for k in ("gain", "ci", "better", "worse", "sign_test", "by_inventory")}, "requests", v["requests"])
+                print("  ", n, {k: v[k] for k in ("complete", "stockings", "gain", "ci", "better", "worse", "sign_test", "by_inventory")}, "requests", v["requests"])

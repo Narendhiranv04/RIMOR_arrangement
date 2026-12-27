@@ -48,6 +48,14 @@ class Confirm(unittest.TestCase):
         self.assertEqual((r["gain"], r["better"], r["worse"], r["sign_test"]), (0.0, 2, 1, 1.0))
         self.assertEqual(paired([np.ones(6, int)])["sign_test"], 2 / 64)
 
+    def test_common_stockings(self):
+        """An arm with fewer stockings is compared on those that both have, found by seed."""
+        with tempfile.TemporaryDirectory() as d:
+            for arm, seeds, served in (("B", [5, 6, 7], [[1], [0], [1]]), ("R", [5, 6], [[0], [0]])):
+                Path(d, arm).write_text(json.dumps(dict(inventory="m", arm=arm, pose=2, rub=1, seeds=seeds, loaded=[True] * len(seeds), least=3, served=served, one_way=served, failures={})))
+            c = report([Path(d, "B"), Path(d, "R")])[0]["contrasts"]["B against R"]
+            self.assertEqual((c["gain"], c["complete"], c["stockings"]), (0.5, [1, 0], [2]))
+
     def test_report_by_item(self):
         """Arms are compared by stocking, whatever cells their items stand in."""
         with tempfile.TemporaryDirectory() as d:

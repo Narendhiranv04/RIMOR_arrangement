@@ -33,6 +33,7 @@ PLAN = dict(state="mean", exit=OUT, creep=0.004, grip=1)
 # the first for every item, the others only while an item has no path at all. Then come repairs on the shelves that defeat the best path (sim.trials.mend)
 RECIPES = tuple((n, dict(PLAN, wide=WIDE, **how)) for n, how in (("t0", dict(way="all")), ("t1", dict(way="box", mix=1)), ("t2", dict(way="soft", mix=2)), ("t3", dict(limit=600))))
 OLD = tuple((n, dict(PLAN, **how)) for n, how in (("b0", {}), ("b1", dict(grip=0)), ("b2", dict(mix=1, grip=0.5)), ("b3", dict(limit=600))))                  # arm A: as in the last phase
+SEARCHING = 0.4                                         # share of the budget after which arm C stops looking for new cells and keeps the old ones
 ROUNDS = 2                                              # of repair, before more practice shelves are stocked
 
 
@@ -187,11 +188,11 @@ def found(a, base, purse):
     raise SystemExit("no layout of the search can be stocked and served")
 
 
-def first_look(crew, folder):
-    """Arm C, before any loading path: can the planner serve every item from exact cell centres? Hardest first, stop at the first miss. Returns the
+def first_look(crew, folder, moved):
+    """Arm C, before any loading path: can the planner serve the items in new cells, from exact cell centres? The hardest first, stop at a miss. Returns the
     cells it failed for. A miss is experience with this planner, not a proof. The paths stay in the library as candidates."""
     S, how = crew.setup, dict(PLAN, state=None, wide=WIDE, limit=150)
-    todo = sorted(map(tuple, S["layout"]), key=lambda c: (-S["least"][key_of(c)], -c[0], c))
+    todo = sorted(moved, key=lambda c: (-S["least"][key_of(c)], -c[0], c))
     for k in range(0, len(todo), 3):
         bad = []
         for r in crew.run(make, [(c, "n0", how, folder / "lib" / f"r{c[0]}c{c[1]}" / "n0.npz") for c in todo[k:k + 3]]):
@@ -202,9 +203,21 @@ def first_look(crew, folder):
     return []
 
 
+def blame(cells, old, kinds, none):
+    """What to exclude after the planner found no path for the items in the cells `none`: every item of the same class in that cell, if the item is new
+    there. An item that kept its cell was served before, so then all moves are given up together. Nothing if nothing had moved."""
+    from .direct import FREE
+    moved = {i: CELL(key_of(c)) for i, (c, o) in enumerate(zip(cells, old)) if tuple(c) != tuple(o)}
+    item = {tuple(c): i for i, c in enumerate(cells)}
+    out = {(j, moved[item[c]]) for c in none if item[c] in moved for j in range(len(kinds)) if kinds[j] == kinds[item[c]] and CELL(key_of(old[j])) != moved[item[c]]}
+    if any(item[c] not in moved for c in none):
+        out |= set(moved.items())
+    return [[i, c, d] for i, c in sorted(out) for d in range(FREE + 1)]
+
+
 def arrange(a, base, purse):
     """The setup of arms D and C with its workers: search, find loading paths, stock a few practice shelves, exclude what failed, search again."""
-    from .direct import FREE, Directed, anneal, record, search, yaw_of
+    from .direct import FREE, STAY, Directed, anneal, record, search, yaw_of
     from .mixed import CELLS, kind
     from .scenes import inventory
     objs = inventory(base["inventory"], len(base["layout"]))
@@ -216,11 +229,11 @@ def arrange(a, base, purse):
         t0 = time.process_time()
         M.banned = banned
         M.wanted, homes = [True] * len(objs), [start]
-        if a.arm == "C":                                                        # cells first, by expected failures; then directions for the best few
+        if a.arm == "C" and purse.spent < SEARCHING * purse.limit:              # cells first, by expected failures; then directions for the best few
             tried = sorted([(e, tuple(c)) for e, c in (anneal(M, kinds, start, base["moves"], a.steps, s) for s in range(a.anneals))])
             homes = list(dict.fromkeys([c for _, c in tried]))[:a.searches]
             print("annealed", [e for e, _ in tried], flush=True)
-        best = min((search(M, kinds, M.wanted, list(c), [FREE] * len(objs), base["moves"], a.evals, s, "fixed") for s, c in enumerate(homes if a.arm == "C" else homes * a.searches)), key=lambda g: g[0])
+        best = min((search(M, kinds, M.wanted, list(c), [FREE] * len(objs), base["moves"], a.evals, s, "fixed") for s, c in enumerate(homes if len(homes) > 1 else homes * a.searches)), key=lambda g: (*g[0][:3], g[0][3] + STAY * g[0][5], g[0][4]))
         purse.pay("search", time.process_time() - t0)
         purse.mine += time.process_time() - t0
         L = dict(record(M, objs, kinds, best[1], best[2], base["moves"]), inventory=base["inventory"], predicted=None)
@@ -238,9 +251,9 @@ def arrange(a, base, purse):
         cells = [tuple(c) for c in L["layout"]]
         item = {c: i for i, c in enumerate(cells)}
         crew = Crew(S, purse, a.workers)
-        if a.arm == "C" and (none := first_look(crew, folder)):
+        if a.arm == "C" and (none := first_look(crew, folder, {tuple(n) for o, n in zip(base["layout"], L["layout"]) if tuple(o) != tuple(n)})):
             crew.close()
-            log.append(dict(score=best[0], moved=away, no_path=[key_of(c) for c in none], banned=[[item[c], CELLS.index(c), d] for c in none for d in range(FREE + 1)]))
+            log.append(dict(score=best[0], moved=away, no_path=[key_of(c) for c in none], banned=blame(cells, base["layout"], kinds, none)))
             state.write_text(json.dumps(log))
             banned |= {tuple(b) for b in log[-1]["banned"]}
             tries += 1
@@ -372,8 +385,9 @@ def take(a, S, purse):
 
 def improved(a, S, purse, known):
     """The whole of an arm after the starting layout is known. Returns what was frozen."""
-    from .direct import FREE, yaw_of
-    from .mixed import CELLS
+    from .direct import yaw_of
+    from .mixed import CELLS, kind
+    from .scenes import inventory
     from .replay import steps_of
     from .shelves import SPLITS, fill, read
     start, recipes = S["layout"], OLD if a.arm == "A" else RECIPES
@@ -395,9 +409,10 @@ def improved(a, S, purse, known):
             print("stocked", sum(x["ok"] for x in shelves.values()), "of", len(shelves), "spent", round(purse.spent), flush=True)
             if k == 0 and a.arm in "DC":
                 none = improve(S, lib, shelves, rows, purse, crew, recipes, 0, 0)
-                if none and purse.left > purse.limit / 2:                       # no path for an item: not a proof, but this layout is given up while there is time for another
-                    log, i = json.loads((a.out / "arrange.json").read_text()), {c: i for i, c in enumerate(cells)}
-                    log[-1]["banned"] += [[i[c], CELLS.index(c), d] for c in none for d in ([yaw_of(S["directions"][key_of(c)])] if a.arm == "D" else range(FREE + 1))]
+                out = [[cells.index(c), CELLS.index(c), yaw_of(S["directions"][key_of(c)])] for c in none] if a.arm == "D" else blame(cells, start, [kind(o) for o in inventory(S["inventory"], len(cells))], none)
+                if out and purse.left > purse.limit / 2:                        # no path for an item: not a proof, but this layout is given up while there is time for another
+                    log = json.loads((a.out / "arrange.json").read_text())
+                    log[-1]["banned"] += out
                     log[-1]["no_path"] = [key_of(c) for c in none]
                     (a.out / "arrange.json").write_text(json.dumps(log))
                     (a.out / "S.json").unlink()
