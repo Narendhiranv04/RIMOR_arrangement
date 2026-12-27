@@ -7,7 +7,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from sim import direct
-from sim.direct import FREE, Directed, approach_of, risk, search, yaw_of
+from sim.direct import FREE, Directed, anneal, approach_of, risk, search, yaw_of
 from sim.mixed import LEVELS, OUT, code
 
 CELLS = [0, 1, 2, 6, 7, 8]                              # a small shelf inside the grid of 36
@@ -59,6 +59,22 @@ class Direct(unittest.TestCase):
         rnd = random.Random(seed)
         n = 4
         return parts(seed), [rnd.randrange(6) for _ in range(n)], rnd.sample(CELLS, n), [rnd.choice([FREE, *range(16)]) for _ in range(n)]
+
+    def test_anneal(self):
+        """The energy is that of the layout returned, never above the start's; every item keeps a cell of its own; given-up places are left."""
+        for seed in range(4):
+            P, _, cells, _ = self.case(seed)
+            kinds = [0, 1, 4, 5]
+            M = Directed(P)
+
+            def energy(c):
+                need, stuck, _ = M.use.all(M.at(kinds, c, [FREE] * 4), 2)
+                return 100 * (stuck + sum((i, x, FREE) in M.banned for i, x in enumerate(c))) + sum((0, 1, 4, 20)[min(n, 3)] for n in need.tolist() if n >= 0)
+            e, c = anneal(M, kinds, cells, 2, 300, seed)
+            self.assertEqual((e, len(set(c))), (energy(c), 4))
+            self.assertLessEqual(e, energy(cells))
+            M.banned = {(0, c[0], FREE)}
+            self.assertNotEqual(anneal(M, kinds, c, 2, 300, seed)[1][0], c[0])
 
     def test_against_trying_everything(self):
         seen = set()

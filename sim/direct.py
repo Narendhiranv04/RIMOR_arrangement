@@ -121,6 +121,35 @@ def search(M, kinds, wanted, cells, ways, k, evals, seed, what):
     return best, *keep, trace
 
 
+def anneal(M, kinds, cells, k, evals, seed, hot=3.0, cold=0.25):
+    """Cells with few expected failures (`LOAD`), without directions, by simulated annealing: swaps of two items of different classes and moves to
+    empty cells. An item that is not served within K counts 20, one that cannot be loaded 100. Returns (energy, cells) of the best layout seen."""
+    rnd, cells, cost = random.Random(seed), list(cells), (*M.weights[:k + 1], *[20] * 4)
+
+    def energy(c):
+        at = [-1] * 36
+        for q, x in zip(kinds, c):
+            at[x] = q
+        need, stuck, _ = M.use.all(at, k)
+        out = sum((i, x, FREE) in M.banned for i, x in enumerate(c))           # given up for this item in every direction
+        return 100 * (stuck + out) + sum(cost[min(n, k + 1)] for n in need.tolist() if n >= 0)
+    now = energy(cells)
+    best = now, list(cells)
+    for n in range(evals):
+        c, i = list(cells), rnd.randrange(len(cells))
+        if rnd.random() < 0.5:
+            c[i] = rnd.choice([x for x in range(36) if x not in c])
+        else:
+            j = rnd.choice([j for j in range(len(c)) if kinds[j] != kinds[i]])
+            c[i], c[j] = c[j], c[i]
+        v = energy(c)
+        if v <= now or rnd.random() < np.exp((now - v) / (hot * (cold / hot) ** (n / evals))):
+            cells, now = c, v
+            if v < best[0]:
+                best = v, list(c)
+    return best
+
+
 def record(M, objs, kinds, cells, ways, k):
     """The layout file that sim.mixed and sim.trials read, with the directions beside it."""
     v, need, order = M.score(kinds, cells, ways, k)

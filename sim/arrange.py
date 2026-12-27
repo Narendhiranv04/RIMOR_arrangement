@@ -6,7 +6,7 @@
     B   the same, and the motions know what goes wrong: fingers opened wider, items gripped from near the direction they were loaded in
     R   as B, for another starting layout: one that keeps to K but was not improved any further (sim.mixed search --enough K)
     D   the same cells. New loading directions and order (sim.direct), then the same repair
-    C   items may also change their cells: swaps and moves to empty cells, then the same repair
+    C   items may stand in other cells: the layout with the fewest expected failures by relocation count, then as D
 
 B, D and C share everything after the loading: the same recipes, the same practice seeds (`SCALE` times the assumed pose errors), the same
 stopping rule and the same independent choice of one path per item. A differs in the recipes only. When every item has a path that serves all
@@ -149,10 +149,17 @@ def on_trial(crew, cells, order, ways, folder):
 
 def found(a, base, purse):
     """Arm 0: the starting setup of an inventory. The layouts of sim.mixed search are tried from the best score on, the seed deciding between
-    equals (by seed alone if the search stopped at the first layout within K); the first that can be stocked and for which every item gets a path is taken. base: a setup with the tables and route lists. Loading directions are those the paths happen to have."""
+    equals. If that search stopped at the first layout within K, the median of its seeds by expected failures comes first; the first that can be stocked and for which every item gets a path is taken. base: a setup with the tables and route lists. Loading directions are those the paths happen to have."""
     from .direct import approach_of
+    from .direct import LOAD
     from .shelves import read
-    for n, w in enumerate(sorted(json.loads(a.search.read_text()), key=lambda w: (w["score"] if w.get("enough") is None else 0, w["seed"]))):
+    ones = json.loads(a.search.read_text())
+    if ones[0].get("enough") is None:
+        ones.sort(key=lambda w: (w["score"], w["seed"]))
+    else:                                                                       # a typical one: the median, then towards the better ones
+        ones.sort(key=lambda w: (sum(LOAD[min(x, 3)] for x in w["least"].values()), w["seed"]))
+        ones = ones[len(ones) // 2::-1] + ones[len(ones) // 2 + 1:]
+    for n, w in enumerate(ones):
         folder = a.out / f"try{n}"
         folder.mkdir(parents=True, exist_ok=True)
         (folder / "L.json").write_text(json.dumps({k: w[k] for k in ("layout", "unload", "least", "score", "seed", "inventory")}))
@@ -182,7 +189,7 @@ def found(a, base, purse):
 
 def arrange(a, base, purse):
     """The setup of arms D and C with its workers: search, find loading paths, stock a few practice shelves, exclude what failed, search again."""
-    from .direct import FREE, Directed, record, search, yaw_of
+    from .direct import FREE, Directed, anneal, record, search, yaw_of
     from .mixed import CELLS, kind
     from .scenes import inventory
     objs = inventory(base["inventory"], len(base["layout"]))
@@ -193,7 +200,12 @@ def arrange(a, base, purse):
     while purse.left > 0:
         t0 = time.process_time()
         M.banned = banned
-        best = min((search(M, kinds, [True] * len(objs), start, [FREE] * len(objs), base["moves"], a.evals, s, "fixed" if a.arm == "D" else "cells") for s in range(a.searches)), key=lambda g: g[0])
+        M.wanted, homes = [True] * len(objs), [start]
+        if a.arm == "C":                                                        # cells first, by expected failures; then directions for the best few
+            tried = sorted([(e, tuple(c)) for e, c in (anneal(M, kinds, start, base["moves"], a.steps, s) for s in range(a.anneals))])
+            homes = list(dict.fromkeys([c for _, c in tried]))[:a.searches]
+            print("annealed", [e for e, _ in tried], flush=True)
+        best = min((search(M, kinds, M.wanted, list(c), [FREE] * len(objs), base["moves"], a.evals, s, "fixed") for s, c in enumerate(homes if a.arm == "C" else homes * a.searches)), key=lambda g: g[0])
         purse.pay("search", time.process_time() - t0)
         purse.mine += time.process_time() - t0
         L = dict(record(M, objs, kinds, best[1], best[2], base["moves"]), inventory=base["inventory"], predicted=None)
@@ -224,7 +236,7 @@ def arrange(a, base, purse):
     raise SystemExit("budget spent before a layout could be stocked")
 
 
-def improve(S, lib, shelves, rows_file, purse, crew, recipes, first, rounds, group=12):
+def improve(S, lib, shelves, rows_file, purse, crew, recipes, first, rounds, group=6):
     """Candidates by recipe, then repair, scored on the practice shelves. The budget ends it, or a perfect path for every item. first: number of the
     first repair round. rounds: how many, at most. Returns the items without any path after the recipes."""
     good = [s for s in sorted(shelves) if shelves[s]["ok"]]
@@ -387,7 +399,9 @@ if __name__ == "__main__":
     ap.add_argument("--search", type=Path, help="0: the output of sim.mixed search")
     ap.add_argument("--known", type=Path, help="policy file with paths of the starting layout. An arm may use them for the items that stay in their cells")
     ap.add_argument("--evals", type=int, default=25000)
-    ap.add_argument("--searches", type=int, default=3)
+    ap.add_argument("--searches", type=int, default=3, help="D: searches over directions. C: layouts that get one")
+    ap.add_argument("--anneals", type=int, default=8)
+    ap.add_argument("--steps", type=int, default=200_000)
     ap.add_argument("--workers", type=int, default=3)
     ap.add_argument("--out", type=Path, required=True)
     a = ap.parse_args()
