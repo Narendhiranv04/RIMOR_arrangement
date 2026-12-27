@@ -55,8 +55,12 @@ All runs above are made once. No arm, weight, seed or sample size changes after 
 
 **This is not part of the frozen test.** The primary comparison ended at 32 (C) against 33 (B) of 192, with differences between −0.21 and +0.33 per inventory. Most arms had scored their paths on 9 to 12 practice stockings when the budget ended. Paths without a miss on 12 of them lost 7.5% of the test stockings, on 24 of them 2.8%, close to 1/(n + 2). In mixed102, where C won most, C had chosen on 12 to 23 stockings and B on 9 to 19.
 
-**Hypothesis:** the number of practice stockings per path limits both arms, and part of the differences between inventories comes from unequal practice, not from the layouts.
+**A fault in the frozen arms, found after the results.** B, C and R were meant to open the fingers 6 mm wider. The starting paths came in both forms, but the unchanged form was tried first and kept as soon as it had no miss in practice. So 5 to 13 of the 20 stored paths in B and R were never widened, against 1 to 4 in C and none in W. This weakens B more than C, and may be why W, which only widens, completed more stockings than B (29 against 17 of 96).
 
-**Test:** the layouts, loading paths and candidate paths of B and C stay as they are, nothing is planned. In all four inventories every item's candidates are scored on the first 24 practice stockings, with the same rule for giving up beaten candidates and the same choice. At most 2400 CPU seconds more per arm. The chosen paths are replayed on the same 48 test stockings. The choice uses practice stockings only.
+**Hypotheses:** (1) the number of practice stockings per path limits both arms, and part of the differences between inventories comes from unequal practice, not from the layouts; (2) B as it was meant is at least as good as W.
 
-**Predictions, written before the run:** both arms gain complete stockings, and the mean size of the difference per inventory, 0.17 now, gets smaller. If it does not, the swings belong to the layouts or to the candidate paths. The primary result above stays as it is, whatever comes out.
+**Test:** the layouts, loading paths and candidate paths of B and C stay as they are, nothing is planned. The unchanged starting paths are left out where the widened one exists. In all four inventories every item's candidates are scored on the first 24 practice stockings, with the same rule for giving up beaten candidates and the same choice. At most 2400 CPU seconds more per arm. The chosen paths are replayed on the same 48 test stockings. The choice uses practice stockings only.
+
+**Predictions, written before any outcome:** both arms gain complete stockings, B more than C, so that C is not ahead of B; and the mean size of the difference per inventory, 0.17 now, gets smaller. If it does not get smaller, the swings belong to the layouts or to the candidate paths. The two changes (practice and widening) are not separated here. The primary result above stays as it is, whatever comes out.
+
+A first version of this study without the change to the starting paths was started and stopped after about two minutes, when the fault was found. None of its outcomes was looked at.
