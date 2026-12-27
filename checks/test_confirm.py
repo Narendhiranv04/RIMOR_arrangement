@@ -6,7 +6,7 @@ from pathlib import Path
 
 import numpy as np
 
-from sim.confirm import outcome, paired, report
+from sim.confirm import by_relocations, outcome, paired, report
 from sim.trials import Wrong
 
 
@@ -47,6 +47,12 @@ class Confirm(unittest.TestCase):
         r = paired([np.array([1, 1, 0, 0]), np.array([0, -1])])
         self.assertEqual((r["gain"], r["better"], r["worse"], r["sign_test"]), (0.0, 2, 1, 1.0))
         self.assertEqual(paired([np.ones(6, int)])["sign_test"], 2 / 64)
+
+    def test_by_relocations(self):
+        rows = [dict(inventory="m", used=[0, 1, 2], served=[[1, 1, 0], [1, 0, 0]]), dict(inventory="m", used=[3, 0, 0], served=[[1, 1, 1], [0, 1, 1]])]
+        r = by_relocations(rows)
+        self.assertEqual(r["lost"], {0: [0, 6], 1: [1, 2], 2: [2, 2], 3: [1, 2]})
+        self.assertAlmostEqual(r["difference"], 3 / 4 - 1 / 8, places=4)
 
     def test_common_stockings(self):
         """An arm with fewer stockings is compared on those that both have, found by seed."""

@@ -88,7 +88,7 @@ def run(a):
             replay_all([(s, t, c["path"], c["file"], S["moves"]) for s in seeds for _, t, c in paths_in(p)[0]], S, shelves, out / f"{name}.jsonl", a.workers)
             x, one, why, moves = outcome(p, S, shelves, index(rows_of([out / f"{name}.jsonl"])), seeds)
             (out / f"{name}.json").write_text(json.dumps(dict(inventory=a.inventory, arm=name, pose=a.pose, rub=a.rub, seeds=list(seeds), format=FORMAT, setup=S["id"], loaded=[bool(shelves[s]["ok"]) for s in seeds],
-                                                              cells=S["layout"], least=sum(S["least"].values()), served=x.tolist(), one_way=one.tolist(), failures=why, relocations=moves)))
+                                                              cells=S["layout"], least=sum(S["least"].values()), used=[p[key_of(c)]["transfers"] if p[key_of(c)] else S["least"][key_of(c)] for c in S["layout"]], served=x.tolist(), one_way=one.tolist(), failures=why, relocations=moves)))
             print(a.inventory, cond, name, "complete", int(x.all(1).sum()), "of", a.n, "stocked", sum(shelves[s]["ok"] for s in seeds), "requests", int(x.sum()), "of", x.size,
                   "outside after leaving", int(one.sum()), why, flush=True)
 
@@ -124,8 +124,27 @@ def report(files, pairs=("CB", "DB", "CD", "BR", "BW", "WA", "BA", "CA")):
             cell["contrasts"][f"{b} against {c}"] = dict(paired(list(d.values())), complete=[int(sum(pick(n, i, 1, same[i]).sum() for i in both)) for n in (b, c)],
                                                          requests=paired_requests([(pick(b, i, 2, same[i]), pick(c, i, 2, same[i])) for i in both]),
                                                          without={i: {k: v for k, v in paired([x for j, x in d.items() if j != i]).items() if k in ("gain", "ci", "sign_test")} for i in both} if len(both) > 1 else {})
+        both = [arms[n] for n in "BCR" if n in arms]
+        if len(both) == 3 and all("used" in r for v in both for r in v.values()):
+            cell["by_relocations"] = by_relocations([r for v in both for r in v.values()])
         out.append(cell)
     return out
+
+
+def by_relocations(rows, times=10000):
+    """Share of requests lost by the relocations of the frozen path, for some arms of some inventories, and the difference between 2 or 3 and 0 or 1.
+    Whole stockings are resampled within each inventory, the same ones for all its arms, which share their draws. Every inventory weighs the same."""
+    rng, by, each, diff = np.random.default_rng(0), {}, {}, []
+    for r in rows:
+        by.setdefault(r["inventory"], []).append(r)
+    for i, rs in sorted(by.items()):
+        used, x = np.concatenate([r["used"] for r in rs]), np.concatenate([np.array(r["served"]) for r in rs], 1)
+        each[i] = {int(n): [int((1 - x[:, used == n]).sum()), int(x[:, used == n].size)] for n in np.unique(used)}
+        if (used >= 2).any() and (used < 2).any():
+            diff.append((1 - x[:, used >= 2]).mean(1) - (1 - x[:, used < 2]).mean(1))
+    means = np.mean([d[rng.integers(0, len(d), (times, len(d)))].mean(1) for d in diff], 0)
+    total = {n: [sum(e.get(n, [0, 0])[k] for e in each.values()) for k in (0, 1)] for n in sorted({n for e in each.values() for n in e})}
+    return dict(lost=total, share={n: round(a / b, 4) for n, (a, b) in total.items()}, by_inventory=each, difference=round(float(np.mean([d.mean() for d in diff])), 4), ci=[round(float(q), 4) for q in np.quantile(means, (0.025, 0.975))])
 
 
 def paired_requests(pairs, times=10000):
@@ -152,5 +171,6 @@ if __name__ == "__main__":
             print("pose errors x", c["pose"], "friction spread x", c["rub"], c["inventories"])
             for n, v in c["arms"].items():
                 print("  ", n, "complete", {i: v[:2] for i, v in v["complete"].items()}, "requests", v["requests"], "one-way", v["one_way_requests"], v["one_way_complete"], "relocations", v["least_relocations"], v["failures"])
+            print("   lost by relocations", c.get("by_relocations"))
             for n, v in c["contrasts"].items():
                 print("  ", n, {k: v[k] for k in ("complete", "stockings", "gain", "ci", "better", "worse", "sign_test", "by_inventory")}, "requests", v["requests"])

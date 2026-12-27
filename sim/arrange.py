@@ -17,6 +17,7 @@ group. K never changes: a path with more relocations is not planned and would be
 import argparse
 import json
 import os
+import shutil
 import time
 from multiprocessing import get_context
 from pathlib import Path
@@ -229,7 +230,10 @@ def arrange(a, base, purse):
         t0 = time.process_time()
         M.banned = banned
         M.wanted, homes = [True] * len(objs), [start]
-        if a.arm == "C" and purse.spent < SEARCHING * purse.limit:              # cells first, by expected failures; then directions for the best few
+        seen = log[-1].get("looked") if log else None                           # the last layout: every moved item had a path, but loading failed
+        if seen and log[-1]["banned"] and not any(b[2] == FREE for b in log[-1]["banned"]):
+            homes = [[CELL(key_of(c)) for c in seen]]                           # the same cells, other directions
+        elif a.arm == "C" and purse.spent < SEARCHING * purse.limit:            # cells first, by expected failures; then directions for the best few
             tried = sorted([(e, tuple(c)) for e, c in (anneal(M, kinds, start, base["moves"], a.steps, s) for s in range(a.anneals))])
             homes = list(dict.fromkeys([c for _, c in tried]))[:a.searches]
             print("annealed", [e for e, _ in tried], flush=True)
@@ -251,7 +255,9 @@ def arrange(a, base, purse):
         cells = [tuple(c) for c in L["layout"]]
         item = {c: i for i, c in enumerate(cells)}
         crew = Crew(S, purse, a.workers)
-        if a.arm == "C" and (none := first_look(crew, folder, {tuple(n) for o, n in zip(base["layout"], L["layout"]) if tuple(o) != tuple(n)})):
+        if seen and [list(c) for c in cells] == seen:
+            shutil.copytree(a.out / f"try{tries - 1}" / "lib", folder / "lib", ignore=lambda d, names: [n for n in names if n.endswith((".npz", ".json")) and not n.startswith("n0")])
+        elif a.arm == "C" and (none := first_look(crew, folder, {tuple(n) for o, n in zip(base["layout"], L["layout"]) if tuple(o) != tuple(n)})):
             crew.close()
             log.append(dict(score=best[0], moved=away, no_path=[key_of(c) for c in none], banned=blame(cells, base["layout"], kinds, none)))
             state.write_text(json.dumps(log))
@@ -259,11 +265,15 @@ def arrange(a, base, purse):
             tries += 1
             continue
         paths, bad, r = on_trial(crew, cells, order, L["directions"], folder)
-        log.append(dict(score=best[0], moved=away, banned=[[item[c], CELLS.index(c), yaw_of(L["directions"][key_of(c)])] for c in bad if key_of(c) in L["directions"]], round=r))
+        log.append(dict(score=best[0], moved=away, banned=[[item[c], CELLS.index(c), yaw_of(L["directions"][key_of(c)])] for c in bad if key_of(c) in L["directions"]], round=r, looked=[list(c) for c in cells] if away else None))
         state.write_text(json.dumps(log))
         if not bad:
             return S, paths, folder / f"shelves{r}", crew
         crew.close()
+        same = sum(r.get("looked") == log[-1]["looked"] for r in log)
+        if away and (same >= 3 or not log[-1]["banned"]):                       # three sets of directions were not enough: other cells
+            log[-1].update(banned=log[-1]["banned"] + blame(cells, base["layout"], kinds, bad))
+            state.write_text(json.dumps(log))
         if not log[-1]["banned"]:
             raise SystemExit(f"no loading path for {bad}")
         banned |= {tuple(b) for b in log[-1]["banned"]}
