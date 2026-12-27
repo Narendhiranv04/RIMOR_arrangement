@@ -50,3 +50,13 @@ B and C on the first 8 test stockings per inventory with pose errors x1 or x2 an
 ## Stopping
 
 All runs above are made once. No arm, weight, seed or sample size changes after a confirmatory result has been seen. If the budget runs short, the sensitivity study is cut first, then arm A. Anything added later is labelled as added later.
+
+## Added on 28 December, after all results above were seen
+
+**This is not part of the frozen test.** The primary comparison ended at 32 (C) against 33 (B) of 192, with differences between −0.21 and +0.33 per inventory. Most arms had scored their paths on 9 to 12 practice stockings when the budget ended. Paths without a miss on 12 of them lost 7.5% of the test stockings, on 24 of them 2.8%, close to 1/(n + 2). In mixed102, where C won most, C had chosen on 12 to 23 stockings and B on 9 to 19.
+
+**Hypothesis:** the number of practice stockings per path limits both arms, and part of the differences between inventories comes from unequal practice, not from the layouts.
+
+**Test:** the layouts, loading paths and candidate paths of B and C stay as they are, nothing is planned. In all four inventories every item's candidates are scored on the first 24 practice stockings, with the same rule for giving up beaten candidates and the same choice. At most 2400 CPU seconds more per arm. The chosen paths are replayed on the same 48 test stockings. The choice uses practice stockings only.
+
+**Predictions, written before the run:** both arms gain complete stockings, and the mean size of the difference per inventory, 0.17 now, gets smaller. If it does not, the swings belong to the layouts or to the candidate paths. The primary result above stays as it is, whatever comes out.
