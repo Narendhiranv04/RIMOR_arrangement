@@ -187,6 +187,21 @@ def found(a, base, purse):
     raise SystemExit("no layout of the search can be stocked and served")
 
 
+def first_look(crew, folder):
+    """Arm C, before any loading path: can the planner serve every item from exact cell centres? Hardest first, stop at the first miss. Returns the
+    cells it failed for. A miss is experience with this planner, not a proof. The paths stay in the library as candidates."""
+    S, how = crew.setup, dict(PLAN, state=None, wide=WIDE, limit=150)
+    todo = sorted(map(tuple, S["layout"]), key=lambda c: (-S["least"][key_of(c)], -c[0], c))
+    for k in range(0, len(todo), 3):
+        bad = []
+        for r in crew.run(make, [(c, "n0", how, folder / "lib" / f"r{c[0]}c{c[1]}" / "n0.npz") for c in todo[k:k + 3]]):
+            print("first look", r["target"], r["path"], r.get("transfers"), r["why"], r["cpu_s"], "s", flush=True)
+            bad += [] if r["path"] else [tuple(r["target"])]
+        if bad:
+            return bad
+    return []
+
+
 def arrange(a, base, purse):
     """The setup of arms D and C with its workers: search, find loading paths, stock a few practice shelves, exclude what failed, search again."""
     from .direct import FREE, Directed, anneal, record, search, yaw_of
@@ -223,6 +238,13 @@ def arrange(a, base, purse):
         cells = [tuple(c) for c in L["layout"]]
         item = {c: i for i, c in enumerate(cells)}
         crew = Crew(S, purse, a.workers)
+        if a.arm == "C" and (none := first_look(crew, folder)):
+            crew.close()
+            log.append(dict(score=best[0], moved=away, no_path=[key_of(c) for c in none], banned=[[item[c], CELLS.index(c), d] for c in none for d in range(FREE + 1)]))
+            state.write_text(json.dumps(log))
+            banned |= {tuple(b) for b in log[-1]["banned"]}
+            tries += 1
+            continue
         paths, bad, r = on_trial(crew, cells, order, L["directions"], folder)
         log.append(dict(score=best[0], moved=away, banned=[[item[c], CELLS.index(c), yaw_of(L["directions"][key_of(c)])] for c in bad if key_of(c) in L["directions"]], round=r))
         state.write_text(json.dumps(log))
@@ -401,7 +423,7 @@ if __name__ == "__main__":
     ap.add_argument("--evals", type=int, default=25000)
     ap.add_argument("--searches", type=int, default=3, help="D: searches over directions. C: layouts that get one")
     ap.add_argument("--anneals", type=int, default=8)
-    ap.add_argument("--steps", type=int, default=200_000)
+    ap.add_argument("--steps", type=int, default=100_000)
     ap.add_argument("--workers", type=int, default=3)
     ap.add_argument("--out", type=Path, required=True)
     a = ap.parse_args()
