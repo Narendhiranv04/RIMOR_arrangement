@@ -1,6 +1,6 @@
 # Protocol: does the arrangement itself make requests more reliable?
 
-Frozen by the commit that adds this file in its final form (see `git log` of this file). No layout, path or stocking of the inventories below was made or looked at before that commit.
+Frozen on 27 December 2026 with commit f6b733b, together with the code; only this paragraph was added after it. The first run started after that commit. No layout, path or stocking of the inventories below was made or looked at before that commit.
 
 ## Question
 
