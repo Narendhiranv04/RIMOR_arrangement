@@ -25,7 +25,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .joint import ANY, Joint, kinds_of
+from .joint import ANY, Joint, kinds_of, load
 from .mixed import CELLS
 from .scenes import two_aisle, wide_aisle
 
@@ -110,12 +110,6 @@ def attain(job):
     r = rows[-1]
     return dict(inventory=name, moves=k, method=method, seed=seed, capacity=best, attained=best - len(rows) + 1 if r["reached"] else None, short=len(rows) - 1 if r["reached"] else deep + 1,
                 first=rows[0]["reached"], used=rows[0]["used"], cpu_s=round(sum(x["cpu_s"] for x in rows), 3))
-
-
-def load(file):
-    """Route lists of sim.mixed, or of sim.routes as one class."""
-    rows = json.load(open(file))["routes"]
-    return rows if len(rows[0]) == 4 else [(0, *r) for r in rows]
 
 
 def begin(file):

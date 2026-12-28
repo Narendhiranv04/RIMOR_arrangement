@@ -24,6 +24,16 @@ from .mixed import CELLS, HERE, SHORT, SPAN, compiled, kind
 FULL, ANY, NK = (1 << 36) - 1, 90, 15
 
 
+def load(file):
+    """Route lists of sim.mixed, or of sim.routes as one class. Refused if they were made with another number of height ranges than this process uses."""
+    rows = json.loads(Path(file).read_text())["routes"]
+    if len(rows[0]) == 3:
+        return [(0, *r) for r in rows]
+    if max(r[0] for r in rows) // 3 + 1 != len(SPAN):
+        raise ValueError(f"{file} has {max(r[0] for r in rows) // 3 + 1} height ranges, this process {len(SPAN)}: set MIXED_BINS")
+    return rows
+
+
 def envelope(routes):
     """The envelope item as one class for sim.bound: (cell, new cell or 36, [cells that must be empty])."""
     got = {}
@@ -215,12 +225,15 @@ if __name__ == "__main__":
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
     os.nice(15)
-    rows, out = json.load(open(a.routes))["routes"], []
+    rows, out = load(a.routes), []
     J = Joint(rows)
     if a.sets:
         J.keep(a.sets)
-    if a.stairs is not None:
+    if a.stairs is not None:                                                   # a repeated command goes on after the last inventory that is complete
+        out = json.loads(Path(a.out).read_text()) if Path(a.out).exists() else []
         for name in a.inventory.split(","):
+            if any(r["inventory"] == name for r in out):
+                continue
             if a.own:
                 J = Joint(only(rows, set(kinds_of(name, 25))))
             out.append(dict(inventory=name, stairs=stairs(J, kinds_of(name, 25), a.stairs, threads=a.threads, seconds=a.seconds)))

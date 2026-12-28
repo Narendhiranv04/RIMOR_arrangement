@@ -5,7 +5,8 @@
 
 --cells: output of sim.bound (identical items) or the --sets file of sim.joint (cell sets of the envelope; the items are assigned to them here).
 Order: fewest relocations in total first. In a layout the hardest requests come first and the first one without an executed plan ends it; the loading
-order is checked last. Every attempt is written down. When all requests and all loading steps work, sim.replay checks the stored paths again.
+order is checked last. Every stored request is executed a second time by the separate code of sim.replay, and counts only if that works too. Every attempt is
+written down.
 
 A layout is passed over if some item has only plans that failed before: the same moves, with no way open that was not open then. This is experience with one
 planner, used to order the attempts. It is no proof, and such layouts are counted as passed over, not as impossible.
@@ -80,6 +81,7 @@ class Plans:
 
 def main():
     from . import witness
+    from .replay import run as replay
     ap = argparse.ArgumentParser()
     ap.add_argument("--routes", required=True)
     ap.add_argument("--cells", required=True)
@@ -91,7 +93,9 @@ def main():
     ap.add_argument("--limit", type=float, default=300, help="CPU seconds per request")
     ap.add_argument("--budget", type=float, default=7200, help="CPU seconds in all")
     ap.add_argument("--layouts", type=int, default=100, help="most layouts tried")
-    ap.add_argument("--orders", type=int, default=20, help="mixed items: assignments drawn per cell set")
+    ap.add_argument("--again", type=int, default=3, help="new plans for a request whose stored path fails when it is executed a second time")
+    ap.add_argument("--orders", type=int, default=4, help="mixed items: assignments searched per cell set")
+    ap.add_argument("--most", type=int, default=200, help="mixed items: cell sets drawn")
     ap.add_argument("--out", type=Path, required=True)
     a = ap.parse_args()
     os.nice(15)
@@ -110,9 +114,11 @@ def main():
         judge = lambda cells: M.least(sum(1 << c for c in cells), K)[0]
         unload = lambda cells: order_of(P, dict(zip(cells, kinds)))
     else:
-        from .joint import Joint, kinds_of
+        from .joint import Joint, kinds_of, load
+        rows = load(a.routes)
         J, kinds = Joint(rows), kinds_of(a.inventory, n)
-        for s in d["sets"][f"{K},{n}"]["layouts"]:
+        S = d["sets"][f"{K},{n}"]["layouts"]
+        for s in rnd.sample(S, min(len(S), a.most)):
             for x in range(a.orders):
                 cells = cells_of(s)
                 rnd.shuffle(cells)
@@ -125,13 +131,18 @@ def main():
     todo.sort()
     todo = list({tuple(x[2]): x for x in todo}.values())
     print(len(todo), "arrangements within", K, "for", n, "items; relocations in total", todo[0][0], "to", todo[-1][0], flush=True)
+    old = [json.loads(x) for x in (a.out / "layouts.jsonl").read_text().splitlines()] if (a.out / "layouts.jsonl").exists() else []
+    seen = {tuple(map(tuple, x["layout"])) for x in old}                       # a repeated command goes on with the layouts that were not tried
     log, t0, passed, tried, done = (a.out / "attempts.jsonl").open("a"), time.process_time(), 0, 0, None
+    tried = len(old)
     if same:
         witness.init(a.tables, a.margin, K, None, "nominal", a.limit)
     for total, _, cells in todo:
         if tried >= a.layouts or time.process_time() - t0 > a.budget:
             break
         need, at, xy = judge(cells), dict(zip(cells, kinds)), [CELLS[c] for c in cells]
+        if tuple(xy) in seen:
+            continue
         hard = sorted(cells, key=lambda c: -need[c])
         doubt = None
         for t in cells:
@@ -154,18 +165,25 @@ def main():
             worst[t] = worst.get(t, 0) + len(old)
         jobs[:n] = sorted(jobs[:n], key=lambda j: -(10 * need[CELLS.index(j[2])] + min(9, worst.get(CELLS.index(j[2]), 0))))
         for i, j in enumerate(jobs):
-            t1 = time.process_time()
-            r, steps = witness.job(j)
-            r = json.loads(json.dumps(r))
-            log.write(json.dumps(dict(r, layout=tried - 1, total=total, cpu_s=round(time.process_time() - t1, 1))) + "\n"); log.flush()
-            if steps:
-                np.savez_compressed(a.out / "witness_traces" / (r["key"].replace("/", "_") + ".npz"),
-                                    **{f"{x}_{y:02d}_{ph}": np.asarray(0.0 if v is None else v, np.float32) for x, plan in enumerate(steps) for y, (ph, v) in enumerate(plan)})
+            for again in range(1 + a.again):                                   # a stored path that fails when it is executed again is planned anew in another order
+                t1 = time.process_time()
+                witness.B.mix = np.random.default_rng([again, i]) if again else None
+                r, steps = witness.job(j)
+                witness.B.mix, r = None, json.loads(json.dumps(r))
+                if steps:
+                    file = a.out / "witness_traces" / (r["key"].replace("/", "_") + ".npz")
+                    np.savez_compressed(file, **{f"{x}_{y:02d}_{ph}": np.asarray(0.0 if v is None else v, np.float32) for x, plan in enumerate(steps) for y, (ph, v) in enumerate(plan)})
+                    if j[2] is not None:
+                        x = replay((xy, j[2], file, None, a.inventory), moves=K)
+                        r.update(replayed=bool(x["ok"]), why_replay=x["reasons"][:3] if not x["ok"] else [], ok=bool(x["ok"]))
+                log.write(json.dumps(dict(r, layout=tried - 1, total=total, again=again, cpu_s=round(time.process_time() - t1, 1))) + "\n"); log.flush()
+                if r["ok"] or "replayed" not in r:
+                    break
             if not r["ok"]:
                 bad = i
                 if j[2] is not None:
                     t = CELLS.index(j[2])
-                    for q in r.get("tried", []):
+                    for q in [] if "replayed" in r else r.get("tried", []):
                         P.fail(at, t, [(CELLS.index(tuple(x)), CELLS.index(tuple(y))) for x, y in q[0]])
                 break
         what = "works" if bad is None else f"stopped at {jobs[bad][0]}" + (" (time limit)" if r.get("time_limit") else "") + (" (error)" if r.get("error") else "")

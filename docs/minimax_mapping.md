@@ -45,3 +45,38 @@ A relocation to cell `c` needs the same with a carry route from `t` to `c`, a cl
 
 So a "yes" is a candidate for planning and execution, and a "no" is a statement about this restricted set of motions. Neither is a statement about all motions.
 
+## Checks
+
+**1. Between grid nodes** (`sim.audit edges`). 1,280 random edges of the 5 mm tables, each tested at a quarter, half and three quarters. None came within 5 mm of an item that neither end is close to. With a finer scale 4 of 600 edges came closest at 5.0 to 5.2 mm. Every intermediate pose had a solution on the same branch. The steps are short against the margin, so invalid edges are not a practical problem.
+
+**2. Is a "yes" right?** (`sim.audit yes`). 40 random ways, each executed in the hardest shelf that allows it: every cell that the way does not need is full, so no other way is left.
+
+| Target in | Executed | Not |
+|---|---|---|
+| Rows 0 to 3 (front) | 19 | 3 |
+| Rows 4 and 5 (back) | 5 | 13 |
+
+So 16 of 40 ways are not realised. For 10 the finer check found no valid path (lift, carry or approach between table heights, or margins at 2.5 mm steps); 6 had a path that failed when executed, by slip or contact. This is the largest weakness of the mapping, and it is in the back rows. In real arrangements most items have several ways, and other relocations can be tried, so whole arrangements fare better than single ways.
+
+**3. Is a "no" right?** (`sim.audit no`). 24 random smallest blocking sets, tried with another planner: numeric inverse kinematics from many starts, no grid. It delivered the item in 2 of the 24. One of the two paths is also found on a finer grid, the other is not. So a "no" is wrong for some shelves, and a limit from the lists is a limit for this grid and these rules, not for the arm. (No path found in the other 22 proves nothing either.)
+
+**4. Does the grid matter for the answer?** Tables with 5 mm instead of 7.5 mm steps and 3° instead of 5° for joint 7: 13,218 ways instead of 12,816, 272 instead of 260 out of the shelf. The capacities stay the same for K = 0, 1, 2, 3 (15, 18, 21, 22), and for K = 0, 1, 2 the lists of optimal arrangements are identical (1, 70 and 2). Refining everything was not worth its cost (2.5 CPU hours, against 0.5).
+
+**5. Does the height range of an item class matter?** Yes, a lot. A mixed item is tested at the lowest, middle and highest height of its class. With two height classes the most items that any mix can reach is 13, 17, 19 and 21 for K = 0 to 3. With five narrower ones it is 15, 19, 20 and 22. The earlier result that mixed sets of 20 need three relocations came from this rounding. Here refinement pays, and it is what the mixed results use.
+
+**6. Which "no" also holds for continuous motion?** `sim.outer` keeps only the plane outline of hand and item and, at the grasp, links 6 and 7, with all grid errors subtracted. What it forbids is forbidden for every continuous motion under the planner's rules. It certifies only 1 of 150 smallest blocking sets. Its limits are therefore weak: see the results.
+
+**What this means for the arrangement search.** Limits from the lists are stable against the grid, so they describe the restricted motions well. They are not limits for the arm. Arrangements from the lists must be executed, and some fail, mostly through items in the back rows. That is why `sim.realise` goes through the optimal arrangements until one works.
+
+## Cost
+
+| | Identical items, 5 mm | Mixed items, 15 classes, 5 mm |
+|---|---|---|
+| Arm tables | 240 MB, and 230 MB at grasp height | 384 tables |
+| Building them | about 1 CPU h | 2.3 CPU h |
+| Lists | 12,816 ways, 0.15 MB | 8 MB |
+| Compiling them | 0.5 CPU h, 1.7 million table queries | 4.7 CPU h |
+| One question | about 10 ms on the tables | about 1 µs on the lists |
+| Executing one request with planning | about 15 s | 15 to 60 s |
+
+The preprocessing is done once for the arm, shelf, margin and item classes. A search for K = 3 asks for 10⁸ to 10⁹ states: on the tables that would take weeks to months.
