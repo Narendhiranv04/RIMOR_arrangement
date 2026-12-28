@@ -41,13 +41,16 @@ def smallest(sets):
     return keep
 
 
-def routes(works, universe):
-    """All smallest sets of cells that must be empty for a yes. works(occupied) must be monotone. Returns (sets, queries)."""
+def routes(works, universe, limit=None):
+    """All smallest sets of cells that must be empty for a yes. works(occupied) must be monotone. Returns (sets, queries). limit: give up and return
+    None instead of the sets when there are more than this many."""
     found, spoil, blocked, n = [], [0], set(), 0
     while True:
         o = next((s for s in spoil if s not in blocked), None)
         if o is None:
             return found, n
+        if limit is not None and len(found) >= limit:
+            return None, n
         n += 1
         if not works(o):
             blocked.add(o)
@@ -89,6 +92,28 @@ class Yaw:
 
 
 def library():
+    """sim/native/ways.cc, with moves between two cells searched from both ends (as in sim.mixed): a no is known as soon as the smaller side is exhausted."""
+    from .mixed import MEET, compiled
+    text = (Path(__file__).parent / "native" / "ways.cc").read_text()
+    for old, new in (('extern "C" int can(', MEET + 'extern "C" int can('),
+                     ("  if (y.relaxed) return joined(", """  if (y.relaxed && c < 36) {
+    const Graph& g = *y.carry.g; std::vector<int32_t> v(s, s + n), w;
+    for (int64_t k = 0; k < g.n; k++) if (g.cell[k] == y.node[c]) w.push_back(k);
+    return meet(y.carry, v, w, others, y.open_carry);
+  }
+  if (y.relaxed) return joined("""),
+                     ("  std::vector<uint8_t> want(y.carry.g->n, 0); std::vector<int32_t> v(n);\n  for (int i = 0; i < nz; i++) if (y.b[i]) want[z[i]] = 1;\n",
+                      "  std::vector<int32_t> v(n), w;\n  for (int i = 0; i < nz; i++) if (y.b[i]) w.push_back(z[i]);\n"),
+                     ("return joined(y, y.carry, v.data(), n, others, 0, y.open_carry, y.node[c], want.data(), true, nullptr);\n}", "return meet(y.carry, v, w, others, y.open_carry);\n}")):
+        assert text.count(old) == 1, "ways.cc has changed"
+        text = text.replace(old, new)
+    L = compiled("ways1", text, "")
+    L.graph.restype = L.yaw.restype = C.c_void_p
+    return L
+
+
+def plain():
+    """sim/native/ways.cc as it is."""
     here = Path(__file__).parent / "native"
     so = Path(os.environ.get("ARM_BUILD", here)) / "ways.so"
     if not so.exists() or so.stat().st_mtime < (here / "ways.cc").stat().st_mtime:

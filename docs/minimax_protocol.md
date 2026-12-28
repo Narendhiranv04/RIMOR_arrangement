@@ -1,0 +1,28 @@
+# Protocol: capacity of mixed inventories, and what an arrangement method reaches of it
+
+Written before inventories mixed104 to mixed119 were generated or looked at. Methods, sizes, budgets and seeds below are fixed by the commit that adds this file. Development used mixed0, mixed1, mixed2, identical items, and made-up class mixes (`mix-S-F-seed`).
+
+## What is fixed when N changes
+
+An inventory is an ordered list of 25 items. Size `n` means its first `n` items. So sizes are nested, `K*(I_n)` cannot fall with `n` (S2 in [minimax_formulation.md](minimax_formulation.md)), and "the most items that can be served within K" is well defined for each inventory.
+
+## Questions
+
+1. **Gap.** For each of the 16 inventories and K = 0, 1, 2, 3: is the capacity settled exactly (an arrangement at `n`, a proof that `n + 1` is impossible)? Limit: 1800 s of CPU time per undecided size. An unsettled case is reported as an interval.
+2. **Tightness.** Does the capacity of the inventory equal the capacity of the envelope of its classes? Expected from development: yes in all cases. A single counterexample is reported as such.
+3. **Methods.** At the capacity found in 1, how many items short does each method end? A method is given `n = capacity`, then one item less, until it finds an arrangement within K, at most four items less. Budget: 30 000 arrangements scored per size, the same scorer for all, three seeds. `aisles` and `greedy` have no seeds.
+
+## Methods
+
+random, aisles, greedy, climb (the optimiser of the earlier phases), cells (envelope, then items in random order), assign (random cells), joint (annealing over cells and assignment together), stages (cells with envelope items, then assignment: the upper half of the proposed method). They are defined in `sim/compete.py`.
+
+## Comparisons
+
+- **Primary:** stages against climb, items short of the capacity, averaged over K and seeds within an inventory. The unit is the inventory (16). Exact two-sided sign test, ties dropped, at 0.05, and the mean difference with a 95% bootstrap interval over inventories.
+- **Secondary, no claim of significance:** stages against joint (does splitting the choice cost anything or help), stages against cells and against assign (what each choice is worth alone), CPU time to an arrangement.
+
+Expected from three development inventories: stages 0 to 0.5 items short, joint 0.3 to 0.7, climb 0.3 to 1.2, assignment or cells alone 4 or more.
+
+## What this does not test
+
+Whether arrangements work in simulation. Layouts for execution are chosen separately, and every attempt is reported. The capacities hold for the route lists, a restricted set of motions on a grid.

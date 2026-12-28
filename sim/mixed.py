@@ -36,6 +36,10 @@ DEST = 30                                           # items are not set down in 
 SPAN = (0.063, 0.115), (0.115, 0.178)               # lowest and highest item of each height class
 CEILING = 0.160                                     # the arm's ceiling is 100 mm above this: the lowest of mixed0-2
 LEVELS = [(1, "middle"), (1, "top"), (0, "top")]     # (height class, grasp level) of the three table groups
+if os.environ.get("MIXED_BINS") == "5":                # narrower height classes: two for items gripped near the top only, three for the others
+    SPAN = (0.060, 0.090), (0.090, 0.115), (0.115, 0.137), (0.137, 0.159), (0.159, 0.180)
+    HEIGHTS = tuple((a + b) / 2 for a, b in SPAN)
+    LEVELS = [(2, "middle"), (2, "top"), (3, "middle"), (3, "top"), (4, "middle"), (4, "top"), (0, "top"), (1, "top")]
 NPHI = 72                                           # joint-7 steps, as in sim.arm
 OUT, FULL = 36, (1 << 36) - 1
 P = lambda a, t: a.ctypes.data_as(C.POINTER(t))
@@ -51,8 +55,8 @@ def width(o):
 
 
 def kind(o):
-    """Item class 0-5: 3 * height class + width class."""
-    return 3 * (o["height"] > SHORT) + width(o)
+    """Item class: 3 * height class + width class. 0-5, or 0-14 with the narrow height classes."""
+    return 3 * sum(o["height"] > a for a, _ in SPAN[1:]) + width(o)
 
 
 def code(w, c):
@@ -216,7 +220,7 @@ def build(job):
     # front poses joined to the ready pose and the handoff: taken over from the uniform tables at the nearest hand height
     for k in range(32):
         u, j = (np.load(Path(front) / f"{n}{k:02d}.npz") for n in ("t", "front"))
-        if float(u["az"]) == q["azimuth_deg"] and str(u["level"]) == ("top" if g == 1 else "middle"):
+        if float(u["az"]) == q["azimuth_deg"] and str(u["level"]) == ("top" if level == "top" and HEIGHTS[h] > SHORT else "middle"):
             break
     else:
         raise RuntimeError("no uniform table at this yaw and height")
@@ -247,7 +251,7 @@ def harden(job):
     res, margins, middle = {k: z[k].copy() for k in z.files if k != "made"}, [base["margin"] + r - 0.018 for r in WIDTH], HEIGHTS
     for H in SPAN[h]:
         if (w, H) not in ARMS:                              # the same models with an item of this height
-            HEIGHTS = H, H
+            HEIGHTS = (H,) * len(SPAN)
             ARMS[w, H] = class_arm(3 * h + w)
             HEIGHTS = middle
         A = ARMS[w, H]
@@ -459,12 +463,12 @@ HANDS = None
 def compile_one(job):
     """All smallest routes of one table, for every cell and destination."""
     global HANDS
-    folder, margin, g, w, y, only = job
+    folder, margin, g, w, y, only, *dests = job
     HANDS = HANDS or hands()
     t0, d = time.process_time(), table(folder, g, w, y, HANDS, margin)
     Y, out, n = Yaw(d, w), [], 0
     for t in range(36) if only is None else only:
-        for c in [OUT, *range(DEST)]:
+        for c in dests[0] if dests else [OUT, *range(DEST)]:
             if c == t:
                 continue
             free = code(2, t) | (code(2, c) if c < OUT else 0)
@@ -474,12 +478,12 @@ def compile_one(job):
     return g, w, y, out, n, round(time.process_time() - t0, 1)
 
 
-def lists(folder, margin, workers, out):
+def lists(folder, margin, workers, out, dests=(OUT, *range(DEST))):
     """Route lists of all tables, joined by item class. A short item is only ever gripped near its top."""
     from multiprocessing import get_context
     t0, got, cpu, queries, log = time.time(), {}, 0, 0, Path(out).with_suffix(".parts.jsonl")
     done = {tuple(r[:3]): r for r in map(json.loads, log.read_text().splitlines())} if log.exists() else {}
-    jobs = [(folder, margin, g, w, y, None) for w in range(3) for g in range(3) for y in range(16) if (g, w, y) not in done]
+    jobs = [(folder, margin, g, w, y, None, dests) for w in range(3) for g in range(len(LEVELS)) for y in range(16) if (g, w, y) not in done]
     with get_context("spawn").Pool(workers) as pool, log.open("a") as f:
         for r in pool.imap_unordered(compile_one, jobs):
             done[r[:3]] = r
@@ -490,9 +494,9 @@ def lists(folder, margin, workers, out):
         for t, c, u in r[3]:
             got.setdefault((3 * LEVELS[g][0] + w, t, c), []).append(u)
     rows = [(*k, smallest(v)) for k, v in sorted(got.items())]
-    Path(out).write_text(json.dumps(dict(tables=folder, margin=margin, queries=queries, cpu_s=round(cpu), seconds=round(time.time() - t0), source=source(), routes=rows)))
-    print("ways out by class", [sum(len(r[3]) for r in rows if r[0] == k and r[2] == OUT) for k in range(6)],
-          "between cells", [sum(len(r[3]) for r in rows if r[0] == k and r[2] != OUT) for k in range(6)], "questions", queries, "CPU s", round(cpu))
+    Path(out).write_text(json.dumps(dict(tables=folder, margin=margin, queries=queries, cpu_s=round(cpu), seconds=round(time.time() - t0), source=source(), dests=list(dests), routes=rows)))
+    print("ways out by class", [sum(len(r[3]) for r in rows if r[0] == k and r[2] == OUT) for k in range(3 * len(SPAN))],
+          "between cells", [sum(len(r[3]) for r in rows if r[0] == k and r[2] != OUT) for k in range(3 * len(SPAN))], "questions", queries, "CPU s", round(cpu))
 
 
 # ---- search over occupancy and assignment. cells[i] is the cell of item i
@@ -704,6 +708,7 @@ if __name__ == "__main__":
     ap.add_argument("--tables"), ap.add_argument("--routes"), ap.add_argument("--out", required=True), ap.add_argument("--front")
     ap.add_argument("--margin", type=float, default=0.008)
     ap.add_argument("--workers", type=int, default=3)
+    ap.add_argument("--dests", choices=("front", "back", "all"), default="front", help="compile: where items may be set down. front: not in the back row, as in the earlier results")
     ap.add_argument("--only", help="build: group,width,yaw. witness: one target, as row,column")
     ap.add_argument("--inventory"), ap.add_argument("--layout"), ap.add_argument("--base"), ap.add_argument("--known", nargs="*", default=[])
     ap.add_argument("--arm", choices=("random", "assign", "joint", "simple"))
@@ -726,7 +731,7 @@ if __name__ == "__main__":
         Path(a.out).mkdir(parents=True, exist_ok=True)
         library()
         made = dict(source=json.loads(json.dumps(source())), margin=a.margin, front=identity.digest(identity.read(a.front)["front"]))
-        jobs = [(a.out, a.front, a.margin, g, w, y, made) for w in range(3) for g in range(3) for y in range(16)]
+        jobs = [(a.out, a.front, a.margin, g, w, y, made) for w in range(3) for g in range(len(LEVELS)) for y in range(16)]
         if a.only:
             jobs = [j for j in jobs if "{},{},{}".format(*j[3:6]) == a.only]
         with get_context("spawn").Pool(a.workers) as pool:
@@ -736,10 +741,10 @@ if __name__ == "__main__":
         from multiprocessing import get_context
         Path(a.out).mkdir(parents=True, exist_ok=True)
         with get_context("spawn").Pool(a.workers) as pool:
-            for r in pool.imap_unordered(harden, [(a.tables, a.out, f"g{g}w{w}y{y:02d}.npz") for w in range(3) for g in range(3) for y in range(16) if a.only in (None, f"{g},{w},{y}")]):
+            for r in pool.imap_unordered(harden, [(a.tables, a.out, f"g{g}w{w}y{y:02d}.npz") for w in range(3) for g in range(len(LEVELS)) for y in range(16) if a.only in (None, f"{g},{w},{y}")]):
                 print(*r, flush=True)
     elif a.do == "compile":
-        lists(a.tables, a.margin, a.workers, a.out)
+        lists(a.tables, a.margin, a.workers, a.out, dict(front=(OUT, *range(DEST)), back=tuple(range(DEST, 36)), all=(OUT, *range(36)))[a.dests])
     elif a.do == "search":
         search(a)
     else:
