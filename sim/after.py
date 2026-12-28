@@ -51,6 +51,57 @@ def summary(rows):
                 moved_to_the_same=mean([r for r in away if r["change"] == 0]), moved_to_more=mean([r for r in away if r["change"] > 0]))
 
 
+def work(tests, folders):
+    """Relocations and expected failures (weights of sim.direct) per arm, summed over inventories: what the model needs and what the stored paths make;
+    and the summed loss of items whose path had no miss in practice, and of those whose path had one."""
+    out = {}
+    for n, rs in tests.items():
+        d = dict(relocations_needed=sum(r["least"] for r in rs.values()), relocations_stored=sum(sum(r["used"]) for r in rs.values()), score_stored=sum(LOAD[min(u, 3)] for r in rs.values() for u in r["used"]))
+        split = practice([(folders / f"{i}_{n}", n, r) for i, r in rs.items()])
+        for name, v in (("no_miss_in_practice", [x for k, m, x in split if k == m]), ("missed_in_practice", [x for k, m, x in split if k < m])):
+            d[name] = dict(paths=len(v), summed_loss=round(sum(v), 2))
+        out[n] = d
+    return out
+
+
+def offsets(longer, test):
+    """Mean landing offset in mm: practice stockings 40-51, 52-63, and the test stockings, for every layout."""
+    out = {}
+    for f in sorted(longer.glob("*_?")):
+        i, n = f.name.split("_")
+        got = lambda d: [(r["seed"], np.mean([o["off_mm"] for o in r["items"]])) for g in sorted(d.glob("s*.json")) if (r := json.loads(g.read_text()))["ok"]]
+        mine, new = got(f / "shelves"), got(test / i / ("AB" if n == "B" else n) / COND)
+        out[f.name] = [round(float(np.mean(v)), 2) for v in ([x for s, x in mine if s < 52], [x for s, x in mine if s >= 52], [x for _, x in new])]
+    return out
+
+
+def by_item(tests, times=10000):
+    """The loss with 2 or 3 stored relocations against 0 or 1, when items are resampled within each inventory and arm instead of stockings."""
+    rng, inv = np.random.default_rng(0), sorted(tests["B"])
+    cells = {i: [(np.array(tests[n][i]["used"]) >= 2, 1 - np.array(tests[n][i]["served"]).mean(0)) for n in "BCR"] for i in inv}
+    means = []
+    for _ in range(times):
+        d = []
+        for i in inv:
+            hi, lo = [], []
+            for u, l in cells[i]:
+                k = rng.integers(0, len(u), len(u))
+                hi.append(l[k][u[k]]), lo.append(l[k][~u[k]])
+            d.append(np.concatenate(hi).mean() - np.concatenate(lo).mean())
+        means.append(np.mean(d))
+    return [round(float(q), 4) for q in np.quantile(means, (0.025, 0.975))]
+
+
+def extra(rows, times=10000):
+    """Mean extra loss in C of moved and of kept items, with intervals over items, and how many moved items got worse and better."""
+    rng, out = np.random.default_rng(0), {}
+    v = {k: np.array([r["c"] - r["b"] for r in rows if r["moved"] == k]) for k in (True, False)}
+    b = {k: x[rng.integers(0, len(x), (times, len(x)))].mean(1) for k, x in v.items()}
+    q = lambda x: [round(float(y), 4) for y in np.quantile(x, (0.025, 0.975))]
+    return dict(moved=[round(float(v[True].mean()), 4), q(b[True])], kept=[round(float(v[False].mean()), 4), q(b[False])], difference=[round(float(v[True].mean() - v[False].mean()), 4), q(b[True] - b[False])],
+                moved_worse=int((v[True] > 0).sum()), moved_better=int((v[True] < 0).sum()), without_the_four_worst=round(float(np.sort(v[True])[:-4].mean()), 4))
+
+
 def draw(tests, rows, file):
     import matplotlib
     matplotlib.use("Agg")
@@ -104,10 +155,13 @@ if __name__ == "__main__":
     out = dict(
         about="Simulation only. Disturbances are assumed, not measured. Frozen: the preregistered test. Added: written after the frozen results were seen.",
         frozen=report(sorted(a.test.glob("*/pose*/?.json"))),
+        frozen_C_against_R=report(sorted(a.test.glob(f"*/{COND}/[CR].json")), ("CR",))[0]["contrasts"],       # promised in the protocol, missing in sim.confirm
         added=dict(equal_practice=report(sorted(a.test2.glob("*/pose*/?.json"))), corrected_B_against_W=dict(paired(same), complete=[int(sum(np.array(more["B"][i]["served"])[:24].all(1).sum() for i in W)), int(sum(np.array(W[i]["served"]).all(1).sum() for i in W))]),
                    paths_never_widened=names, practice_and_loss=dict(frozen_arms=by_practice(rows), equal_practice=by_practice(rows2)),
                    moved_items=dict(frozen=summary([r for i in first["B"] for r in moved(first["B"][i], first["C"][i])]), equal_practice=summary([r for i in more["B"] for r in moved(more["B"][i], more["C"][i])])),
-                   cpu_seconds={f.parent.name: json.loads(f.read_text())["more"] for f in sorted(a.longer.glob("*/policy.json"))}))
+                   work_and_loss=dict(frozen=work({n: first[n] for n in "BCR"}, a.arms), equal_practice=work(more, a.longer)), landing_offsets_mm=offsets(a.longer, a.test),
+                   relocations_by_item_ci=by_item(first), extra_loss_in_C=extra([r for i in more["B"] for r in moved(more["B"][i], more["C"][i])]),
+                   cpu_seconds_frozen={f.parent.name: json.loads(f.read_text())["spent"] for f in sorted(a.arms.glob("mixed1*/policy.json"))}, cpu_seconds={f.parent.name: json.loads(f.read_text())["more"] for f in sorted(a.longer.glob("*/policy.json"))}))
     a.out.write_text(json.dumps(out, indent=1))
     draw([("Frozen test", first), ("Added: equal practice, wider opening", more)], rows, a.figure)
     print(json.dumps(out["added"], indent=1)[:6000])
