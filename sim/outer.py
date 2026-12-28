@@ -31,7 +31,7 @@ def start(size, height, margin):
     M = Planar(size, height, "open", margin, True)
 
 
-def antichain(masks, room=24):
+def antichain(masks, room=23):
     """Joint-7 angles that block least. More than `room` of them are merged by keeping only what they share, which can only allow more."""
     masks = smallest({int(m) for m in masks})
     while len(masks) > room:
@@ -41,7 +41,7 @@ def antichain(masks, room=24):
 
 
 class Plane:
-    """One yaw as a table for sim/native/ways.cc: one node per place, and at each cell one node per joint-7 angle that matters."""
+    """One yaw as a table for sim/native/ways.cc: one node per place, and at each cell one node per joint-7 angle that matters for a grasp there."""
 
     def __init__(self, k):
         nx, ny = len(X), len(Y)
@@ -55,13 +55,14 @@ class Plane:
             extra[cell[t]] = antichain(sum(BIT[c] for c in ALL if c != t and not r[c]) for r in np.unique(ok, axis=0))
         n = np.ones(nx * ny, np.int64)
         for x, ms in extra.items():
-            n[x] = len(ms)
+            n[x] = len(ms) + 1                                                 # and one node without them, for an item that only passes here
         first = np.r_[0, np.cumsum(n)].astype(np.int32)
         key, mask = np.zeros(first[-1], np.int32), np.zeros(first[-1], np.uint64)
         for x, ms in extra.items():
             for i, m in enumerate(ms):                                         # three steps of joint 7 and eight branches: all neighbours of each other
                 key[first[x] + i], mask[first[x] + i] = i, m
-        s = [np.arange(first[x], first[x + 1], dtype=np.int32) for x in cell]
+            key[first[x] + len(ms)] = len(ms)
+        s = [np.arange(first[x], first[x + 1] - 1, dtype=np.int32) for x in cell]                     # grasps: the node for passing is none
         L = self.L = library()
         u8, i32, u64 = (lambda a: P(a, C.c_uint8)), (lambda a: P(a, C.c_int32)), (lambda a: P(a, C.c_uint64))
         self.keep = K = dict(first=first, key=key, mask=mask, q=np.zeros((first[-1], 7), np.float32), block=block, opened=M.open[k].ravel().astype(np.uint8), node=np.array(cell, np.int32),

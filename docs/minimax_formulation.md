@@ -29,13 +29,13 @@ Fewer items also leave more empty cells for parking, so the need to set items do
 *Proof.* If `N ≤ N*(K)`, remove items from an arrangement that attains `N*(K)`; S1 keeps the rest feasible. The converse is the definition. ∎
 For different items, `N` alone does not fix the inventory. The statement holds along a **nested** sequence `I_1 ⊂ I_2 ⊂ …`: `K*(I_n)` does not fall with `n`. Comparing sizes across unrelated inventories is not covered.
 
-**S3. Conflicts.** Let `t` fail within `K` when exactly the cells `S` are occupied (`t ∈ S`), decided by a finished search. Then no feasible arrangement of identical items contains `S`. Dropping cells from `S` while `t` still fails gives a smallest conflict, which rules out every arrangement above it. A stopped search yields no conflict.
+**S3. Conflicts.** Let `t` fail within `K` when exactly the cells `S` are occupied (`t ∈ S`), decided by a finished search. Then no feasible arrangement of identical items contains `S`. Dropping cells from `S` while `t` still fails gives a smallest conflict, which rules out every arrangement above it. The same holds for a set that cannot be unloaded: by S1 every set above it cannot be unloaded either. A stopped search yields no conflict.
 
 **S4. Disjoint conflicts bound the size.** A node of the search holds cells `s` that are in and open cells `c`. Let `p_1, …, p_m ⊆ c` be disjoint and each `s ∪ p_i` infeasible. Then a feasible set `X` with `s ⊆ X ⊆ s ∪ c` has at most `|s| + |c| − m` cells.
 *Proof.* By S1, `X` cannot contain `s ∪ p_i`, so it lacks a cell of each `p_i`. These are different cells. ∎
 If fewer than `N` cells remain, the node is closed. Otherwise some conflict `p = {v_1, …, v_r}` is branched on: child `i` contains `v_1..v_{i−1}` and lacks `v_i`. The children are disjoint and cover all `X` that do not contain `p`.
 
-**S5. Certificates.** A plan found for `t` respects a union `E` of cells that must be empty. It still works after items are added outside `E`. So `t` is planned again only when an item is put into `E`.
+**S5. Certificates.** A plan found for `t` respects a union `E` of cells that must be empty, those where items are set down included. It still works after items are added outside `E`. So `t` is planned again only when an item is put into `E`.
 
 **S6. Envelope.** Let the envelope item block only what the thinnest class blocks, and have the ways of all classes. If an inventory of `N` items has an arrangement within `K`, then the same cells filled with `N` envelope items are feasible within `K`. So if `N` exceeds the envelope's capacity, `K*(I) > K` for **every** inventory of `N` items from these classes.
 *Proof.* The plan of the real arrangement works unchanged: each move has the same way available, and the obstacles are thinner or equal. ∎

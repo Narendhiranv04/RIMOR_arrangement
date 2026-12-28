@@ -9,7 +9,8 @@ For each case (inventory and size) the question is: does the method reach the pr
   random     independent random arrangements
   aisles     the two aisle designs, widest items in the cells that others need least (no search, two layouts)
   greedy     one item after the other, widest first, each to the cell that leaves the partial shelf best
-  climb      hill climbing on cells and assignment, equal scores accepted, unserved items first (the optimiser of the earlier phases, sim.mixed)
+  climb      hill climbing on cells and assignment, equal scores accepted, unserved items first (the moves and rule of the optimiser of the earlier phases,
+             sim.mixed, which also had starts from known arrangements and 100,000 evaluations)
   cells      annealing over cells with envelope items, then the items in random order; what choosing cells alone is worth
   assign     random cells, annealing over the assignment only
   stages     annealing over cells with envelope items, then over the assignment on those cells (the upper half of sim.joint)
@@ -71,9 +72,10 @@ def greedy(kinds, k):
 def run(job):
     """One method on one case: did it reach k, how many layouts it scored, and CPU time."""
     name, n, k, method, seed, evals = job
-    kinds, r, t0 = items(name, n), random.Random(1000 + seed), time.process_time()
+    own = random.Random(f"{name} {n} {k} {method in ('stages', 'cells')} {seed}")          # other draws for every inventory, size and K; stages and cells share theirs
+    kinds, r, t0, seed1 = items(name, n), random.Random(own.random()), time.process_time(), own.randrange(1 << 30)
     start_ = r.sample(range(36), n)
-    go = lambda ks, cells, count, free, hot=3.0, cold=0.15: J.climb(ks, cells, k, count, seed + 1, free=free, enough=True, hot=hot, cold=cold)
+    go = lambda ks, cells, count, free, hot=3.0, cold=0.15: J.climb(ks, cells, k, count, seed1, free=free, enough=True, hot=hot, cold=cold)
     if method == "random":
         cells, v, used = go(kinds, start_, evals, 3)
     elif method == "aisles":
@@ -89,7 +91,7 @@ def run(job):
     elif method == "joint":
         cells, v, used = go(kinds, start_, evals, 1)
     elif method == "stages":
-        cells, v, used = J.stages(kinds, k, evals, seed + 1)
+        cells, v, used = J.stages(kinds, k, evals, seed1)
     else:                                                                      # cells: chosen as in stages, then the items in random order
         cells, v, used = go([ANY] * n, start_, evals, 2)
         r.shuffle(cells)

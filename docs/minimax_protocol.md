@@ -32,3 +32,10 @@ Whether arrangements work in simulation. Layouts for execution are chosen separa
 ## Descriptive study of the mix
 
 Made-up lists of 25 items with a share of 0, 50 or 100% short items and 0, 50, 80, 92 or 100% fat ones, one draw each, K = 0, 1, 2, the envelope built from the classes that occur. Question: from which mix on is the envelope no longer reached?
+
+## Added on 28 December, after the results were seen
+
+1. The first start of the test run lacked the setting for five height ranges. It gave wrong classes and lower capacities for mixed104 and was stopped. The run was repeated with the frozen setting, and the program now refuses such lists.
+2. The seeds of the method comparison did not depend on the inventory. Since the first step of `stages` does not see the inventory either, its three searches were the same in all 16. The comparison was repeated with draws of their own for every inventory, size and K (`conf_comp2`). Both runs are in `results/minimax.json` (`methods_as_frozen`, `methods`). The primary result is the same: 16 of 16.
+3. `climb` has the moves and the rule of the earlier optimiser, but one random start and 30 000 evaluations instead of good starts and 100 000. It should have been described as plain hill climbing.
+4. The limits were known before the test. The test asks only whether the inventories reach them.

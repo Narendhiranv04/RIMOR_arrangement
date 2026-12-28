@@ -59,6 +59,13 @@ def tried(folder):
     return out
 
 
+def whole(file):
+    """One file of sim.witness without --stop: every request of one arrangement tried once."""
+    rows = [json.loads(x) for x in Path(file).read_text().splitlines()]
+    n = [r for r in rows if r.get("target")]
+    return dict(name=Path(file).stem, requests=[sum(r["ok"] for r in n), len(n)], loading=[sum(r["ok"] for r in rows if not r.get("target")), len(rows) - len(n)], missed=[r["target"] for r in n if not r["ok"]])
+
+
 def figure(res, file):
     import matplotlib
     matplotlib.use("Agg")
@@ -85,7 +92,7 @@ def figure(res, file):
     a.text(0.98, 0.06, "○ ring: executed in simulation", color=soft, transform=a.transAxes, ha="right")
     a.set_title("Proven capacity on the arm's grid", loc="left", fontsize=11, fontweight="bold")
     c = res["methods"]
-    names = [("stages", "cells first, then items"), ("joint", "cells and items together"), ("climb", "earlier optimiser"), ("random", "random"), ("greedy", "greedy, widest first"), ("cells", "cells only"), ("assign", "items only"), ("aisles", "two aisles")]
+    names = [("stages", "cells first, then items"), ("joint", "cells and items together"), ("climb", "plain hill climbing"), ("random", "random"), ("greedy", "greedy, widest first"), ("cells", "cells only"), ("assign", "items only"), ("aisles", "two aisles")]
     rng = np.random.default_rng(1)
     for i, (m, label) in enumerate(names):
         v = np.array(c["short_by_inventory"][m])
@@ -113,6 +120,8 @@ if __name__ == "__main__":
     ap.add_argument("--mix")
     ap.add_argument("--ablation", nargs="*", default=[])
     ap.add_argument("--runs", nargs="*", default=[])
+    ap.add_argument("--first", help="the comparison as it was frozen, if --methods holds a corrected one")
+    ap.add_argument("--whole", nargs="*", default=[], help="outputs of sim.witness")
     ap.add_argument("--audit", nargs="*", default=[], help="name=file pairs, copied")
     ap.add_argument("--out", required=True)
     ap.add_argument("--figure")
@@ -129,7 +138,7 @@ if __name__ == "__main__":
         same.append(dict(name=Path(f).stem, rules=rules, capacity=cap, steps=[{k: r[k] for k in ("moves", "items", "status", "found", "nodes", "states", "cpu_s")} for r in d["runs"]]))
     short = lambda r: dict(inventory=r["inventory"], stairs=[{k: s[k] for k in ("moves", "least", "most", "layout", "counts", "cpu_s")} | dict(proof={n: h["by"] for n, h in s["how"].items() if int(n) <= s["least"] + 1}) for s in r["stairs"]])
     res = dict(identical=json.loads(json.dumps(same)), mixed=[short(r) for f in a.mixed for r in read(f)], methods=compare(read(a.methods)), mix=[short(r) for r in read(a.mix)] if a.mix else [],
-               ablation=[r for f in a.ablation for r in read(f)["runs"]], runs=[tried(f) for f in a.runs], audit={x.split("=")[0]: read(x.split("=")[1]) for x in a.audit})
+               ablation=[r for f in a.ablation for r in read(f)["runs"]], runs=[tried(f) for f in a.runs], whole=[whole(f) for f in a.whole], methods_as_frozen=compare(read(a.first)) if a.first else None, audit={x.split("=")[0]: read(x.split("=")[1]) for x in a.audit})
     Path(a.out).write_text(json.dumps(res, separators=(",", ":")))
     if a.figure:
         figure(res, a.figure)
