@@ -1,0 +1,2323 @@
+{
+ "about": "Simulation only. Disturbances are assumed, not measured. Frozen: the preregistered test. Added: written after the frozen results were seen.",
+ "frozen": [
+  {
+   "pose": 1.0,
+   "rub": 1.0,
+   "inventories": [
+    "mixed100",
+    "mixed101",
+    "mixed102",
+    "mixed103"
+   ],
+   "arms": {
+    "B": {
+     "complete": {
+      "mixed100": [
+       1,
+       8,
+       [
+        0.003,
+        0.527
+       ]
+      ],
+      "mixed101": [
+       3,
+       8,
+       [
+        0.085,
+        0.755
+       ]
+      ],
+      "mixed102": [
+       5,
+       8,
+       [
+        0.245,
+        0.915
+       ]
+      ],
+      "mixed103": [
+       5,
+       8,
+       [
+        0.245,
+        0.915
+       ]
+      ]
+     },
+     "stocked": {
+      "mixed100": [
+       8,
+       8
+      ],
+      "mixed101": [
+       8,
+       8
+      ],
+      "mixed102": [
+       7,
+       8
+      ],
+      "mixed103": [
+       8,
+       8
+      ]
+     },
+     "requests": [
+      595,
+      640
+     ],
+     "worst_item": {
+      "mixed100": [
+       "i16",
+       1,
+       8
+      ],
+      "mixed101": [
+       "i13",
+       3,
+       8
+      ],
+      "mixed102": [
+       "i09",
+       5,
+       8
+      ],
+      "mixed103": [
+       "i18",
+       5,
+       8
+      ]
+     },
+     "one_way_requests": 241,
+     "one_way_complete": 0,
+     "least_relocations": {
+      "mixed100": 20,
+      "mixed101": 22,
+      "mixed102": 20,
+      "mixed103": 20
+     },
+     "failures": {
+      "contact (delivery)": 11,
+      "aperture (delivery)": 4,
+      "contact (relocation)": 5,
+      "moved_others (delivery)": 1,
+      "stocking failed": 20,
+      "moved_others (relocation)": 1,
+      "not_upright_in_an_empty_cell (relocation)": 2,
+      "not_outside (delivery)": 1
+     }
+    },
+    "C": {
+     "complete": {
+      "mixed100": [
+       1,
+       8,
+       [
+        0.003,
+        0.527
+       ]
+      ],
+      "mixed101": [
+       1,
+       8,
+       [
+        0.003,
+        0.527
+       ]
+      ],
+      "mixed102": [
+       7,
+       8,
+       [
+        0.473,
+        0.997
+       ]
+      ],
+      "mixed103": [
+       4,
+       8,
+       [
+        0.157,
+        0.843
+       ]
+      ]
+     },
+     "stocked": {
+      "mixed100": [
+       8,
+       8
+      ],
+      "mixed101": [
+       8,
+       8
+      ],
+      "mixed102": [
+       8,
+       8
+      ],
+      "mixed103": [
+       8,
+       8
+      ]
+     },
+     "requests": [
+      587,
+      640
+     ],
+     "worst_item": {
+      "mixed100": [
+       "i10",
+       2,
+       8
+      ],
+      "mixed101": [
+       "i11",
+       5,
+       8
+      ],
+      "mixed102": [
+       "i04",
+       7,
+       8
+      ],
+      "mixed103": [
+       "i19",
+       5,
+       8
+      ]
+     },
+     "one_way_requests": 239,
+     "one_way_complete": 0,
+     "least_relocations": {
+      "mixed100": 20,
+      "mixed101": 20,
+      "mixed102": 20,
+      "mixed103": 20
+     },
+     "failures": {
+      "aperture (delivery)": 22,
+      "contact (relocation)": 14,
+      "tilt_until_out (delivery)": 6,
+      "moved_others (relocation)": 3,
+      "contact (delivery)": 1,
+      "not_upright_in_an_empty_cell (relocation)": 6,
+      "moved_others (delivery)": 1
+     }
+    }
+   },
+   "contrasts": {
+    "C against B": {
+     "gain": -0.0312,
+     "ci": [
+      -0.25,
+      0.1875
+     ],
+     "better": 7,
+     "worse": 8,
+     "sign_test": 1.0,
+     "by_inventory": [
+      0.0,
+      -0.25,
+      0.25,
+      -0.125
+     ],
+     "stockings": [
+      8,
+      8,
+      8,
+      8
+     ],
+     "complete": [
+      13,
+      14
+     ],
+     "requests": {
+      "gain": -0.0125,
+      "ci": [
+       -0.0625,
+       0.0578
+      ]
+     },
+     "without": {
+      "mixed100": {
+       "gain": -0.0417,
+       "ci": [
+        -0.3333,
+        0.25
+       ],
+       "sign_test": 1.0
+      },
+      "mixed101": {
+       "gain": 0.0417,
+       "ci": [
+        -0.2083,
+        0.2917
+       ],
+       "sign_test": 1.0
+      },
+      "mixed102": {
+       "gain": -0.125,
+       "ci": [
+        -0.375,
+        0.125
+       ],
+       "sign_test": 0.548828125
+      },
+      "mixed103": {
+       "gain": 0.0,
+       "ci": [
+        -0.25,
+        0.25
+       ],
+       "sign_test": 1.0
+      }
+     }
+    }
+   }
+  },
+  {
+   "pose": 1.0,
+   "rub": 2.0,
+   "inventories": [
+    "mixed100",
+    "mixed101",
+    "mixed102",
+    "mixed103"
+   ],
+   "arms": {
+    "B": {
+     "complete": {
+      "mixed100": [
+       4,
+       8,
+       [
+        0.157,
+        0.843
+       ]
+      ],
+      "mixed101": [
+       2,
+       8,
+       [
+        0.032,
+        0.651
+       ]
+      ],
+      "mixed102": [
+       5,
+       8,
+       [
+        0.245,
+        0.915
+       ]
+      ],
+      "mixed103": [
+       5,
+       8,
+       [
+        0.245,
+        0.915
+       ]
+      ]
+     },
+     "stocked": {
+      "mixed100": [
+       8,
+       8
+      ],
+      "mixed101": [
+       8,
+       8
+      ],
+      "mixed102": [
+       8,
+       8
+      ],
+      "mixed103": [
+       8,
+       8
+      ]
+     },
+     "requests": [
+      614,
+      640
+     ],
+     "worst_item": {
+      "mixed100": [
+       "i16",
+       5,
+       8
+      ],
+      "mixed101": [
+       "i11",
+       3,
+       8
+      ],
+      "mixed102": [
+       "i00",
+       7,
+       8
+      ],
+      "mixed103": [
+       "i18",
+       6,
+       8
+      ]
+     },
+     "one_way_requests": 249,
+     "one_way_complete": 0,
+     "least_relocations": {
+      "mixed100": 20,
+      "mixed101": 22,
+      "mixed102": 20,
+      "mixed103": 20
+     },
+     "failures": {
+      "aperture (delivery)": 3,
+      "contact (delivery)": 5,
+      "contact (relocation)": 5,
+      "moved_others (delivery)": 3,
+      "not_upright_in_an_empty_cell (relocation)": 4,
+      "moved_others (relocation)": 2,
+      "dropped (delivery)": 2,
+      "not_outside (delivery)": 2
+     }
+    },
+    "C": {
+     "complete": {
+      "mixed100": [
+       2,
+       8,
+       [
+        0.032,
+        0.651
+       ]
+      ],
+      "mixed101": [
+       1,
+       8,
+       [
+        0.003,
+        0.527
+       ]
+      ],
+      "mixed102": [
+       7,
+       8,
+       [
+        0.473,
+        0.997
+       ]
+      ],
+      "mixed103": [
+       4,
+       8,
+       [
+        0.157,
+        0.843
+       ]
+      ]
+     },
+     "stocked": {
+      "mixed100": [
+       8,
+       8
+      ],
+      "mixed101": [
+       8,
+       8
+      ],
+      "mixed102": [
+       8,
+       8
+      ],
+      "mixed103": [
+       8,
+       8
+      ]
+     },
+     "requests": [
+      603,
+      640
+     ],
+     "worst_item": {
+      "mixed100": [
+       "i10",
+       2,
+       8
+      ],
+      "mixed101": [
+       "i17",
+       5,
+       8
+      ],
+      "mixed102": [
+       "i01",
+       7,
+       8
+      ],
+      "mixed103": [
+       "i19",
+       5,
+       8
+      ]
+     },
+     "one_way_requests": 248,
+     "one_way_complete": 0,
+     "least_relocations": {
+      "mixed100": 20,
+      "mixed101": 20,
+      "mixed102": 20,
+      "mixed103": 20
+     },
+     "failures": {
+      "aperture (delivery)": 23,
+      "contact (relocation)": 6,
+      "tilt_until_out (delivery)": 5,
+      "contact (delivery)": 1,
+      "not_upright_in_an_empty_cell (relocation)": 1,
+      "dropped (delivery)": 1
+     }
+    }
+   },
+   "contrasts": {
+    "C against B": {
+     "gain": -0.0625,
+     "ci": [
+      -0.25,
+      0.125
+     ],
+     "better": 4,
+     "worse": 6,
+     "sign_test": 0.75390625,
+     "by_inventory": [
+      -0.25,
+      -0.125,
+      0.25,
+      -0.125
+     ],
+     "stockings": [
+      8,
+      8,
+      8,
+      8
+     ],
+     "complete": [
+      14,
+      16
+     ],
+     "requests": {
+      "gain": -0.0172,
+      "ci": [
+       -0.0359,
+       0.0016
+      ]
+     },
+     "without": {
+      "mixed100": {
+       "gain": 0.0,
+       "ci": [
+        -0.2083,
+        0.2083
+       ],
+       "sign_test": 1.0
+      },
+      "mixed101": {
+       "gain": -0.0417,
+       "ci": [
+        -0.2917,
+        0.1667
+       ],
+       "sign_test": 1.0
+      },
+      "mixed102": {
+       "gain": -0.1667,
+       "ci": [
+        -0.375,
+        0.0
+       ],
+       "sign_test": 0.21875
+      },
+      "mixed103": {
+       "gain": -0.0417,
+       "ci": [
+        -0.25,
+        0.1667
+       ],
+       "sign_test": 1.0
+      }
+     }
+    }
+   }
+  },
+  {
+   "pose": 2.0,
+   "rub": 1.0,
+   "inventories": [
+    "mixed100",
+    "mixed101",
+    "mixed102",
+    "mixed103"
+   ],
+   "arms": {
+    "R": {
+     "complete": {
+      "mixed100": [
+       0,
+       48,
+       [
+        0.0,
+        0.074
+       ]
+      ],
+      "mixed101": [
+       10,
+       48,
+       [
+        0.105,
+        0.35
+       ]
+      ],
+      "mixed102": [
+       22,
+       48,
+       [
+        0.314,
+        0.608
+       ]
+      ],
+      "mixed103": [
+       1,
+       48,
+       [
+        0.001,
+        0.111
+       ]
+      ]
+     },
+     "stocked": {
+      "mixed100": [
+       41,
+       48
+      ],
+      "mixed101": [
+       48,
+       48
+      ],
+      "mixed102": [
+       38,
+       48
+      ],
+      "mixed103": [
+       44,
+       48
+      ]
+     },
+     "requests": [
+      2991,
+      3840
+     ],
+     "worst_item": {
+      "mixed100": [
+       "i10",
+       5,
+       48
+      ],
+      "mixed101": [
+       "i16",
+       30,
+       48
+      ],
+      "mixed102": [
+       "i17",
+       31,
+       48
+      ],
+      "mixed103": [
+       "i03",
+       19,
+       48
+      ]
+     },
+     "one_way_requests": 1448,
+     "one_way_complete": 0,
+     "least_relocations": {
+      "mixed100": 25,
+      "mixed101": 25,
+      "mixed102": 22,
+      "mixed103": 23
+     },
+     "failures": {
+      "stocking failed": 420,
+      "contact (relocation)": 158,
+      "tilt_until_out (delivery)": 26,
+      "not_upright_in_an_empty_cell (relocation)": 22,
+      "aperture (delivery)": 86,
+      "contact (delivery)": 25,
+      "moved_others (delivery)": 41,
+      "dropped (delivery)": 18,
+      "not_outside (delivery)": 12,
+      "moved_others (relocation)": 41
+     }
+    },
+    "A": {
+     "complete": {
+      "mixed100": [
+       1,
+       24,
+       [
+        0.001,
+        0.211
+       ]
+      ],
+      "mixed101": [
+       1,
+       24,
+       [
+        0.001,
+        0.211
+       ]
+      ],
+      "mixed102": [
+       4,
+       24,
+       [
+        0.047,
+        0.374
+       ]
+      ],
+      "mixed103": [
+       8,
+       24,
+       [
+        0.156,
+        0.553
+       ]
+      ]
+     },
+     "stocked": {
+      "mixed100": [
+       24,
+       24
+      ],
+      "mixed101": [
+       23,
+       24
+      ],
+      "mixed102": [
+       22,
+       24
+      ],
+      "mixed103": [
+       24,
+       24
+      ]
+     },
+     "requests": [
+      1602,
+      1920
+     ],
+     "worst_item": {
+      "mixed100": [
+       "i03",
+       8,
+       24
+      ],
+      "mixed101": [
+       "i11",
+       7,
+       24
+      ],
+      "mixed102": [
+       "i07",
+       15,
+       24
+      ],
+      "mixed103": [
+       "i14",
+       15,
+       24
+      ]
+     },
+     "one_way_requests": 583,
+     "one_way_complete": 0,
+     "least_relocations": {
+      "mixed100": 20,
+      "mixed101": 22,
+      "mixed102": 20,
+      "mixed103": 20
+     },
+     "failures": {
+      "aperture (delivery)": 40,
+      "tilt_until_out (delivery)": 18,
+      "moved_others (relocation)": 35,
+      "contact (delivery)": 34,
+      "contact (relocation)": 31,
+      "moved_others (delivery)": 40,
+      "not_upright_in_an_empty_cell (relocation)": 23,
+      "stocking failed": 60,
+      "not_outside (delivery)": 28,
+      "dropped (delivery)": 9
+     }
+    },
+    "W": {
+     "complete": {
+      "mixed100": [
+       3,
+       24,
+       [
+        0.027,
+        0.324
+       ]
+      ],
+      "mixed101": [
+       4,
+       24,
+       [
+        0.047,
+        0.374
+       ]
+      ],
+      "mixed102": [
+       9,
+       24,
+       [
+        0.188,
+        0.594
+       ]
+      ],
+      "mixed103": [
+       13,
+       24,
+       [
+        0.328,
+        0.744
+       ]
+      ]
+     },
+     "stocked": {
+      "mixed100": [
+       24,
+       24
+      ],
+      "mixed101": [
+       23,
+       24
+      ],
+      "mixed102": [
+       22,
+       24
+      ],
+      "mixed103": [
+       24,
+       24
+      ]
+     },
+     "requests": [
+      1677,
+      1920
+     ],
+     "worst_item": {
+      "mixed100": [
+       "i03",
+       9,
+       24
+      ],
+      "mixed101": [
+       "i11",
+       12,
+       24
+      ],
+      "mixed102": [
+       "i07",
+       16,
+       24
+      ],
+      "mixed103": [
+       "i18",
+       20,
+       24
+      ]
+     },
+     "one_way_requests": 627,
+     "one_way_complete": 0,
+     "least_relocations": {
+      "mixed100": 20,
+      "mixed101": 22,
+      "mixed102": 20,
+      "mixed103": 20
+     },
+     "failures": {
+      "aperture (delivery)": 40,
+      "tilt_until_out (delivery)": 20,
+      "contact (delivery)": 25,
+      "dropped (delivery)": 12,
+      "contact (relocation)": 40,
+      "moved_others (delivery)": 17,
+      "moved_others (relocation)": 16,
+      "stocking failed": 60,
+      "not_outside (delivery)": 7,
+      "not_upright_in_an_empty_cell (relocation)": 6
+     }
+    },
+    "B": {
+     "complete": {
+      "mixed100": [
+       6,
+       48,
+       [
+        0.047,
+        0.252
+       ]
+      ],
+      "mixed101": [
+       4,
+       48,
+       [
+        0.023,
+        0.2
+       ]
+      ],
+      "mixed102": [
+       6,
+       48,
+       [
+        0.047,
+        0.252
+       ]
+      ],
+      "mixed103": [
+       17,
+       48,
+       [
+        0.222,
+        0.505
+       ]
+      ]
+     },
+     "stocked": {
+      "mixed100": [
+       45,
+       48
+      ],
+      "mixed101": [
+       47,
+       48
+      ],
+      "mixed102": [
+       44,
+       48
+      ],
+      "mixed103": [
+       48,
+       48
+      ]
+     },
+     "requests": [
+      3259,
+      3840
+     ],
+     "worst_item": {
+      "mixed100": [
+       "i16",
+       20,
+       48
+      ],
+      "mixed101": [
+       "i11",
+       26,
+       48
+      ],
+      "mixed102": [
+       "i09",
+       23,
+       48
+      ],
+      "mixed103": [
+       "i18",
+       31,
+       48
+      ]
+     },
+     "one_way_requests": 1289,
+     "one_way_complete": 0,
+     "least_relocations": {
+      "mixed100": 20,
+      "mixed101": 22,
+      "mixed102": 20,
+      "mixed103": 20
+     },
+     "failures": {
+      "stocking failed": 160,
+      "aperture (delivery)": 53,
+      "dropped (delivery)": 48,
+      "contact (relocation)": 72,
+      "contact (delivery)": 51,
+      "moved_others (delivery)": 58,
+      "moved_others (relocation)": 34,
+      "tilt_until_out (delivery)": 29,
+      "not_outside (delivery)": 34,
+      "not_upright_in_an_empty_cell (relocation)": 42
+     }
+    },
+    "C": {
+     "complete": {
+      "mixed100": [
+       1,
+       48,
+       [
+        0.001,
+        0.111
+       ]
+      ],
+      "mixed101": [
+       2,
+       48,
+       [
+        0.005,
+        0.143
+       ]
+      ],
+      "mixed102": [
+       22,
+       48,
+       [
+        0.314,
+        0.608
+       ]
+      ],
+      "mixed103": [
+       7,
+       48,
+       [
+        0.061,
+        0.278
+       ]
+      ]
+     },
+     "stocked": {
+      "mixed100": [
+       45,
+       48
+      ],
+      "mixed101": [
+       45,
+       48
+      ],
+      "mixed102": [
+       44,
+       48
+      ],
+      "mixed103": [
+       48,
+       48
+      ]
+     },
+     "requests": [
+      3188,
+      3840
+     ],
+     "worst_item": {
+      "mixed100": [
+       "i10",
+       17,
+       48
+      ],
+      "mixed101": [
+       "i17",
+       23,
+       48
+      ],
+      "mixed102": [
+       "i01",
+       36,
+       48
+      ],
+      "mixed103": [
+       "i19",
+       27,
+       48
+      ]
+     },
+     "one_way_requests": 1347,
+     "one_way_complete": 0,
+     "least_relocations": {
+      "mixed100": 20,
+      "mixed101": 20,
+      "mixed102": 20,
+      "mixed103": 20
+     },
+     "failures": {
+      "stocking failed": 200,
+      "aperture (delivery)": 171,
+      "not_upright_in_an_empty_cell (relocation)": 37,
+      "contact (relocation)": 96,
+      "tilt_until_out (delivery)": 37,
+      "moved_others (relocation)": 27,
+      "contact (delivery)": 38,
+      "moved_others (delivery)": 20,
+      "not_outside (delivery)": 3,
+      "dropped (delivery)": 23
+     }
+    }
+   },
+   "contrasts": {
+    "C against B": {
+     "gain": -0.0052,
+     "ci": [
+      -0.0625,
+      0.0521
+     ],
+     "better": 21,
+     "worse": 22,
+     "sign_test": 1.0,
+     "by_inventory": [
+      -0.1042,
+      -0.0417,
+      0.3333,
+      -0.2083
+     ],
+     "stockings": [
+      48,
+      48,
+      48,
+      48
+     ],
+     "complete": [
+      32,
+      33
+     ],
+     "requests": {
+      "gain": -0.0185,
+      "ci": [
+       -0.0505,
+       0.0135
+      ]
+     },
+     "without": {
+      "mixed100": {
+       "gain": 0.0278,
+       "ci": [
+        -0.0486,
+        0.0972
+       ],
+       "sign_test": 0.617719317029696
+      },
+      "mixed101": {
+       "gain": 0.0069,
+       "ci": [
+        -0.0694,
+        0.0833
+       ],
+       "sign_test": 1.0
+      },
+      "mixed102": {
+       "gain": -0.1181,
+       "ci": [
+        -0.1875,
+        -0.0556
+       ],
+       "sign_test": 0.0015137195587158203
+      },
+      "mixed103": {
+       "gain": 0.0625,
+       "ci": [
+        0.0,
+        0.125
+       ],
+       "sign_test": 0.12207812070846558
+      }
+     }
+    },
+    "B against R": {
+     "gain": 0.0,
+     "ci": [
+      -0.0677,
+      0.0625
+     ],
+     "better": 27,
+     "worse": 27,
+     "sign_test": 1.0,
+     "by_inventory": [
+      0.125,
+      -0.125,
+      -0.3333,
+      0.3333
+     ],
+     "stockings": [
+      48,
+      48,
+      48,
+      48
+     ],
+     "complete": [
+      33,
+      33
+     ],
+     "requests": {
+      "gain": 0.0698,
+      "ci": [
+       0.032,
+       0.1089
+      ]
+     },
+     "without": {
+      "mixed100": {
+       "gain": -0.0417,
+       "ci": [
+        -0.125,
+        0.0417
+       ],
+       "sign_test": 0.4708790136217118
+      },
+      "mixed101": {
+       "gain": 0.0417,
+       "ci": [
+        -0.0347,
+        0.1181
+       ],
+       "sign_test": 0.4513808323961257
+      },
+      "mixed102": {
+       "gain": 0.1111,
+       "ci": [
+        0.0417,
+        0.1806
+       ],
+       "sign_test": 0.00904118549078703
+      },
+      "mixed103": {
+       "gain": -0.1111,
+       "ci": [
+        -0.1806,
+        -0.0347
+       ],
+       "sign_test": 0.011330984183587134
+      }
+     }
+    },
+    "B against W": {
+     "gain": -0.125,
+     "ci": [
+      -0.2292,
+      -0.0208
+     ],
+     "better": 9,
+     "worse": 21,
+     "sign_test": 0.04277394525706768,
+     "by_inventory": [
+      0.0417,
+      -0.0833,
+      -0.2083,
+      -0.25
+     ],
+     "stockings": [
+      24,
+      24,
+      24,
+      24
+     ],
+     "complete": [
+      17,
+      29
+     ],
+     "requests": {
+      "gain": -0.0135,
+      "ci": [
+       -0.0286,
+       0.001
+      ]
+     },
+     "without": {
+      "mixed100": {
+       "gain": -0.1806,
+       "ci": [
+        -0.3056,
+        -0.0556
+       ],
+       "sign_test": 0.010622024536132812
+      },
+      "mixed101": {
+       "gain": -0.1389,
+       "ci": [
+        -0.2639,
+        -0.0139
+       ],
+       "sign_test": 0.07551869750022888
+      },
+      "mixed102": {
+       "gain": -0.0972,
+       "ci": [
+        -0.2222,
+        0.0278
+       ],
+       "sign_test": 0.18924713134765625
+      },
+      "mixed103": {
+       "gain": -0.0833,
+       "ci": [
+        -0.2083,
+        0.0278
+       ],
+       "sign_test": 0.26317596435546875
+      }
+     }
+    },
+    "W against A": {
+     "gain": 0.1562,
+     "ci": [
+      0.0729,
+      0.2396
+     ],
+     "better": 17,
+     "worse": 2,
+     "sign_test": 0.000728607177734375,
+     "by_inventory": [
+      0.0833,
+      0.125,
+      0.2083,
+      0.2083
+     ],
+     "stockings": [
+      24,
+      24,
+      24,
+      24
+     ],
+     "complete": [
+      29,
+      14
+     ],
+     "requests": {
+      "gain": 0.0391,
+      "ci": [
+       0.0229,
+       0.0563
+      ]
+     },
+     "without": {
+      "mixed100": {
+       "gain": 0.1806,
+       "ci": [
+        0.0833,
+        0.2917
+       ],
+       "sign_test": 0.002349853515625
+      },
+      "mixed101": {
+       "gain": 0.1667,
+       "ci": [
+        0.0694,
+        0.2639
+       ],
+       "sign_test": 0.004180908203125
+      },
+      "mixed102": {
+       "gain": 0.1389,
+       "ci": [
+        0.0556,
+        0.2222
+       ],
+       "sign_test": 0.00634765625
+      },
+      "mixed103": {
+       "gain": 0.1389,
+       "ci": [
+        0.0556,
+        0.2222
+       ],
+       "sign_test": 0.00634765625
+      }
+     }
+    },
+    "B against A": {
+     "gain": 0.0312,
+     "ci": [
+      -0.0417,
+      0.1042
+     ],
+     "better": 9,
+     "worse": 6,
+     "sign_test": 0.60723876953125,
+     "by_inventory": [
+      0.125,
+      0.0417,
+      0.0,
+      -0.0417
+     ],
+     "stockings": [
+      24,
+      24,
+      24,
+      24
+     ],
+     "complete": [
+      17,
+      14
+     ],
+     "requests": {
+      "gain": 0.0255,
+      "ci": [
+       0.013,
+       0.0385
+      ]
+     },
+     "without": {
+      "mixed100": {
+       "gain": 0.0,
+       "ci": [
+        -0.0833,
+        0.0833
+       ],
+       "sign_test": 1.0
+      },
+      "mixed101": {
+       "gain": 0.0278,
+       "ci": [
+        -0.0694,
+        0.125
+       ],
+       "sign_test": 0.79052734375
+      },
+      "mixed102": {
+       "gain": 0.0417,
+       "ci": [
+        -0.0417,
+        0.125
+       ],
+       "sign_test": 0.5078125
+      },
+      "mixed103": {
+       "gain": 0.0556,
+       "ci": [
+        -0.0417,
+        0.1528
+       ],
+       "sign_test": 0.3876953125
+      }
+     }
+    },
+    "C against A": {
+     "gain": 0.0833,
+     "ci": [
+      -0.0,
+      0.1771
+     ],
+     "better": 16,
+     "worse": 8,
+     "sign_test": 0.15158963203430176,
+     "by_inventory": [
+      0.0,
+      0.0,
+      0.4583,
+      -0.125
+     ],
+     "stockings": [
+      24,
+      24,
+      24,
+      24
+     ],
+     "complete": [
+      22,
+      14
+     ],
+     "requests": {
+      "gain": 0.0141,
+      "ci": [
+       -0.0359,
+       0.063
+      ]
+     },
+     "without": {
+      "mixed100": {
+       "gain": 0.1111,
+       "ci": [
+        0.0,
+        0.2222
+       ],
+       "sign_test": 0.13380050659179688
+      },
+      "mixed101": {
+       "gain": 0.1111,
+       "ci": [
+        0.0,
+        0.2222
+       ],
+       "sign_test": 0.13380050659179688
+      },
+      "mixed102": {
+       "gain": -0.0417,
+       "ci": [
+        -0.1389,
+        0.0556
+       ],
+       "sign_test": 0.5810546875
+      },
+      "mixed103": {
+       "gain": 0.1528,
+       "ci": [
+        0.0694,
+        0.2361
+       ],
+       "sign_test": 0.00738525390625
+      }
+     }
+    }
+   },
+   "by_relocations": {
+    "lost": {
+     "0": [
+      621,
+      4512
+     ],
+     "1": [
+      365,
+      2256
+     ],
+     "2": [
+      512,
+      2400
+     ],
+     "3": [
+      584,
+      2352
+     ]
+    },
+    "share": {
+     "0": 0.1376,
+     "1": 0.1618,
+     "2": 0.2133,
+     "3": 0.2483
+    },
+    "by_inventory": {
+     "mixed100": {
+      "0": [
+       162,
+       1056
+      ],
+      "1": [
+       114,
+       576
+      ],
+      "2": [
+       219,
+       672
+      ],
+      "3": [
+       121,
+       576
+      ]
+     },
+     "mixed101": {
+      "0": [
+       135,
+       1008
+      ],
+      "1": [
+       83,
+       480
+      ],
+      "2": [
+       120,
+       672
+      ],
+      "3": [
+       188,
+       720
+      ]
+     },
+     "mixed102": {
+      "0": [
+       215,
+       1200
+      ],
+      "1": [
+       120,
+       624
+      ],
+      "2": [
+       110,
+       528
+      ],
+      "3": [
+       119,
+       528
+      ]
+     },
+     "mixed103": {
+      "0": [
+       109,
+       1248
+      ],
+      "1": [
+       48,
+       576
+      ],
+      "2": [
+       63,
+       528
+      ],
+      "3": [
+       156,
+       528
+      ]
+     }
+    },
+    "difference": 0.0831,
+    "ci": [
+     0.0716,
+     0.095
+    ]
+   }
+  },
+  {
+   "pose": 2.0,
+   "rub": 2.0,
+   "inventories": [
+    "mixed100",
+    "mixed101",
+    "mixed102",
+    "mixed103"
+   ],
+   "arms": {
+    "B": {
+     "complete": {
+      "mixed100": [
+       1,
+       8,
+       [
+        0.003,
+        0.527
+       ]
+      ],
+      "mixed101": [
+       0,
+       8,
+       [
+        0.0,
+        0.369
+       ]
+      ],
+      "mixed102": [
+       1,
+       8,
+       [
+        0.003,
+        0.527
+       ]
+      ],
+      "mixed103": [
+       3,
+       8,
+       [
+        0.085,
+        0.755
+       ]
+      ]
+     },
+     "stocked": {
+      "mixed100": [
+       8,
+       8
+      ],
+      "mixed101": [
+       8,
+       8
+      ],
+      "mixed102": [
+       6,
+       8
+      ],
+      "mixed103": [
+       8,
+       8
+      ]
+     },
+     "requests": [
+      529,
+      640
+     ],
+     "worst_item": {
+      "mixed100": [
+       "i17",
+       4,
+       8
+      ],
+      "mixed101": [
+       "i13",
+       1,
+       8
+      ],
+      "mixed102": [
+       "i02",
+       4,
+       8
+      ],
+      "mixed103": [
+       "i18",
+       4,
+       8
+      ]
+     },
+     "one_way_requests": 211,
+     "one_way_complete": 0,
+     "least_relocations": {
+      "mixed100": 20,
+      "mixed101": 22,
+      "mixed102": 20,
+      "mixed103": 20
+     },
+     "failures": {
+      "contact (delivery)": 12,
+      "dropped (delivery)": 11,
+      "moved_others (delivery)": 7,
+      "aperture (delivery)": 5,
+      "moved_others (relocation)": 7,
+      "contact (relocation)": 12,
+      "not_upright_in_an_empty_cell (relocation)": 8,
+      "not_outside (delivery)": 6,
+      "stocking failed": 40,
+      "tilt_until_out (delivery)": 3
+     }
+    },
+    "C": {
+     "complete": {
+      "mixed100": [
+       1,
+       8,
+       [
+        0.003,
+        0.527
+       ]
+      ],
+      "mixed101": [
+       0,
+       8,
+       [
+        0.0,
+        0.369
+       ]
+      ],
+      "mixed102": [
+       5,
+       8,
+       [
+        0.245,
+        0.915
+       ]
+      ],
+      "mixed103": [
+       1,
+       8,
+       [
+        0.003,
+        0.527
+       ]
+      ]
+     },
+     "stocked": {
+      "mixed100": [
+       8,
+       8
+      ],
+      "mixed101": [
+       7,
+       8
+      ],
+      "mixed102": [
+       8,
+       8
+      ],
+      "mixed103": [
+       8,
+       8
+      ]
+     },
+     "requests": [
+      546,
+      640
+     ],
+     "worst_item": {
+      "mixed100": [
+       "i10",
+       3,
+       8
+      ],
+      "mixed101": [
+       "i02",
+       4,
+       8
+      ],
+      "mixed102": [
+       "i06",
+       6,
+       8
+      ],
+      "mixed103": [
+       "i12",
+       4,
+       8
+      ]
+     },
+     "one_way_requests": 230,
+     "one_way_complete": 0,
+     "least_relocations": {
+      "mixed100": 20,
+      "mixed101": 20,
+      "mixed102": 20,
+      "mixed103": 20
+     },
+     "failures": {
+      "aperture (delivery)": 30,
+      "contact (relocation)": 14,
+      "moved_others (delivery)": 5,
+      "not_upright_in_an_empty_cell (relocation)": 3,
+      "contact (delivery)": 8,
+      "tilt_until_out (delivery)": 5,
+      "stocking failed": 20,
+      "moved_others (relocation)": 6,
+      "dropped (delivery)": 3
+     }
+    }
+   },
+   "contrasts": {
+    "C against B": {
+     "gain": 0.0625,
+     "ci": [
+      -0.0938,
+      0.1875
+     ],
+     "better": 5,
+     "worse": 3,
+     "sign_test": 0.7265625,
+     "by_inventory": [
+      0.0,
+      0.0,
+      0.5,
+      -0.25
+     ],
+     "stockings": [
+      8,
+      8,
+      8,
+      8
+     ],
+     "complete": [
+      7,
+      5
+     ],
+     "requests": {
+      "gain": 0.0266,
+      "ci": [
+       -0.0484,
+       0.1094
+      ]
+     },
+     "without": {
+      "mixed100": {
+       "gain": 0.0833,
+       "ci": [
+        -0.0833,
+        0.25
+       ],
+       "sign_test": 0.6875
+      },
+      "mixed101": {
+       "gain": 0.0833,
+       "ci": [
+        -0.125,
+        0.2917
+       ],
+       "sign_test": 0.7265625
+      },
+      "mixed102": {
+       "gain": -0.0833,
+       "ci": [
+        -0.25,
+        0.0833
+       ],
+       "sign_test": 0.625
+      },
+      "mixed103": {
+       "gain": 0.1667,
+       "ci": [
+        0.0,
+        0.3333
+       ],
+       "sign_test": 0.21875
+      }
+     }
+    }
+   }
+  }
+ ],
+ "added": {
+  "equal_practice": [
+   {
+    "pose": 2.0,
+    "rub": 1.0,
+    "inventories": [
+     "mixed100",
+     "mixed101",
+     "mixed102",
+     "mixed103"
+    ],
+    "arms": {
+     "B": {
+      "complete": {
+       "mixed100": [
+        11,
+        48,
+        [
+         0.12,
+         0.373
+        ]
+       ],
+       "mixed101": [
+        4,
+        48,
+        [
+         0.023,
+         0.2
+        ]
+       ],
+       "mixed102": [
+        18,
+        48,
+        [
+         0.24,
+         0.526
+        ]
+       ],
+       "mixed103": [
+        28,
+        48,
+        [
+         0.432,
+         0.724
+        ]
+       ]
+      },
+      "stocked": {
+       "mixed100": [
+        45,
+        48
+       ],
+       "mixed101": [
+        47,
+        48
+       ],
+       "mixed102": [
+        44,
+        48
+       ],
+       "mixed103": [
+        48,
+        48
+       ]
+      },
+      "requests": [
+       3382,
+       3840
+      ],
+      "worst_item": {
+       "mixed100": [
+        "i16",
+        20,
+        48
+       ],
+       "mixed101": [
+        "i11",
+        26,
+        48
+       ],
+       "mixed102": [
+        "i05",
+        37,
+        48
+       ],
+       "mixed103": [
+        "i18",
+        42,
+        48
+       ]
+      },
+      "one_way_requests": 1313,
+      "one_way_complete": 0,
+      "least_relocations": {
+       "mixed100": 20,
+       "mixed101": 22,
+       "mixed102": 20,
+       "mixed103": 20
+      },
+      "failures": {
+       "stocking failed": 160,
+       "aperture (delivery)": 44,
+       "dropped (delivery)": 40,
+       "contact (delivery)": 35,
+       "contact (relocation)": 67,
+       "tilt_until_out (delivery)": 20,
+       "moved_others (delivery)": 35,
+       "moved_others (relocation)": 33,
+       "not_outside (delivery)": 13,
+       "not_upright_in_an_empty_cell (relocation)": 11
+      }
+     },
+     "C": {
+      "complete": {
+       "mixed100": [
+        5,
+        48,
+        [
+         0.035,
+         0.227
+        ]
+       ],
+       "mixed101": [
+        5,
+        48,
+        [
+         0.035,
+         0.227
+        ]
+       ],
+       "mixed102": [
+        22,
+        48,
+        [
+         0.314,
+         0.608
+        ]
+       ],
+       "mixed103": [
+        9,
+        48,
+        [
+         0.089,
+         0.326
+        ]
+       ]
+      },
+      "stocked": {
+       "mixed100": [
+        45,
+        48
+       ],
+       "mixed101": [
+        45,
+        48
+       ],
+       "mixed102": [
+        44,
+        48
+       ],
+       "mixed103": [
+        48,
+        48
+       ]
+      },
+      "requests": [
+       3264,
+       3840
+      ],
+      "worst_item": {
+       "mixed100": [
+        "i02",
+        26,
+        48
+       ],
+       "mixed101": [
+        "i17",
+        23,
+        48
+       ],
+       "mixed102": [
+        "i01",
+        36,
+        48
+       ],
+       "mixed103": [
+        "i19",
+        27,
+        48
+       ]
+      },
+      "one_way_requests": 1402,
+      "one_way_complete": 0,
+      "least_relocations": {
+       "mixed100": 20,
+       "mixed101": 20,
+       "mixed102": 20,
+       "mixed103": 20
+      },
+      "failures": {
+       "stocking failed": 200,
+       "contact (relocation)": 103,
+       "moved_others (relocation)": 31,
+       "tilt_until_out (delivery)": 37,
+       "not_upright_in_an_empty_cell (relocation)": 23,
+       "contact (delivery)": 41,
+       "aperture (delivery)": 94,
+       "moved_others (delivery)": 17,
+       "not_outside (delivery)": 4,
+       "dropped (delivery)": 26
+      }
+     }
+    },
+    "contrasts": {
+     "C against B": {
+      "gain": -0.1042,
+      "ci": [
+       -0.1771,
+       -0.0312
+      ],
+      "better": 20,
+      "worse": 40,
+      "sign_test": 0.01348929373119186,
+      "by_inventory": [
+       -0.125,
+       0.0208,
+       0.0833,
+       -0.3958
+      ],
+      "stockings": [
+       48,
+       48,
+       48,
+       48
+      ],
+      "complete": [
+       41,
+       61
+      ],
+      "requests": {
+       "gain": -0.0307,
+       "ci": [
+        -0.0641,
+        0.0026
+       ]
+      },
+      "without": {
+       "mixed100": {
+        "gain": -0.0972,
+        "ci": [
+         -0.1806,
+         -0.0069
+        ],
+        "sign_test": 0.05946337525377032
+       },
+       "mixed101": {
+        "gain": -0.1458,
+        "ci": [
+         -0.2361,
+         -0.0556
+        ],
+        "sign_test": 0.005486344876760141
+       },
+       "mixed102": {
+        "gain": -0.1667,
+        "ci": [
+         -0.25,
+         -0.0833
+        ],
+        "sign_test": 0.0007172696733945827
+       },
+       "mixed103": {
+        "gain": -0.0069,
+        "ci": [
+         -0.0833,
+         0.0694
+        ],
+        "sign_test": 1.0
+       }
+      }
+     }
+    }
+   }
+  ],
+  "corrected_B_against_W": {
+   "gain": 0.0625,
+   "ci": [
+    -0.0208,
+    0.1458
+   ],
+   "better": 13,
+   "worse": 7,
+   "sign_test": 0.26317596435546875,
+   "by_inventory": [
+    0.2083,
+    -0.125,
+    0.125,
+    0.0417
+   ],
+   "stockings": [
+    24,
+    24,
+    24,
+    24
+   ],
+   "complete": [
+    35,
+    29
+   ]
+  },
+  "paths_never_widened": {
+   "B": {
+    "mixed100": 9,
+    "mixed101": 5,
+    "mixed102": 13,
+    "mixed103": 13
+   },
+   "C": {
+    "mixed100": 4,
+    "mixed101": 3,
+    "mixed102": 3,
+    "mixed103": 1
+   },
+   "R": {
+    "mixed100": 13,
+    "mixed101": 11,
+    "mixed102": 7,
+    "mixed103": 13
+   }
+  },
+  "practice_and_loss": {
+   "frozen_arms": [
+    {
+     "practice": [
+      9,
+      10
+     ],
+     "paths": 43,
+     "loss": 0.12,
+     "expected": 0.0884
+    },
+    {
+     "practice": [
+      11,
+      12
+     ],
+     "paths": 143,
+     "loss": 0.074,
+     "expected": 0.072
+    },
+    {
+     "practice": [
+      19,
+      20
+     ],
+     "paths": 21,
+     "loss": 0.0406,
+     "expected": 0.0463
+    },
+    {
+     "practice": [
+      23,
+      24
+     ],
+     "paths": 19,
+     "loss": 0.017,
+     "expected": 0.0393
+    }
+   ],
+   "equal_practice": [
+    {
+     "practice": [
+      11,
+      12
+     ],
+     "paths": 8,
+     "loss": 0.0833,
+     "expected": 0.0755
+    },
+    {
+     "practice": [
+      19,
+      20
+     ],
+     "paths": 10,
+     "loss": 0.0455,
+     "expected": 0.0476
+    },
+    {
+     "practice": [
+      23,
+      24
+     ],
+     "paths": 57,
+     "loss": 0.0204,
+     "expected": 0.039
+    }
+   ]
+  },
+  "moved_items": {
+   "frozen": {
+    "kept": {
+     "items": 43,
+     "loss_in_B": 0.1123,
+     "loss_in_C": 0.1144
+    },
+    "moved": {
+     "items": 37,
+     "loss_in_B": 0.1099,
+     "loss_in_C": 0.1377
+    },
+    "moved_to_fewer_relocations": {
+     "items": 17,
+     "loss_in_B": 0.1227,
+     "loss_in_C": 0.0891
+    },
+    "moved_to_the_same": {
+     "items": 7,
+     "loss_in_B": 0.0816,
+     "loss_in_C": 0.2518
+    },
+    "moved_to_more": {
+     "items": 13,
+     "loss_in_B": 0.1083,
+     "loss_in_C": 0.1397
+    }
+   },
+   "equal_practice": {
+    "kept": {
+     "items": 43,
+     "loss_in_B": 0.0823,
+     "loss_in_C": 0.094
+    },
+    "moved": {
+     "items": 37,
+     "loss_in_B": 0.0729,
+     "loss_in_C": 0.1157
+    },
+    "moved_to_fewer_relocations": {
+     "items": 15,
+     "loss_in_B": 0.0653,
+     "loss_in_C": 0.0843
+    },
+    "moved_to_the_same": {
+     "items": 10,
+     "loss_in_B": 0.1003,
+     "loss_in_C": 0.1535
+    },
+    "moved_to_more": {
+     "items": 12,
+     "loss_in_B": 0.0596,
+     "loss_in_C": 0.1234
+    }
+   }
+  },
+  "cpu_seconds": {
+   "mixed100_B": 2468,
+   "mixed100_C": 2448,
+   "mixed101_B": 604,
+   "mixed101_C": 2417,
+   "mixed102_B": 1400,
+   "mixed102_C": 394,
+   "mixed103_B": 1943,
+   "mixed103_C": 1542
+  }
+ }
+}
