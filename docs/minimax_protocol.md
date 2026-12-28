@@ -2,6 +2,8 @@
 
 Written before inventories mixed104 to mixed119 were generated or looked at. Methods, sizes, budgets and seeds below are fixed by the commit that adds this file. Development used mixed0, mixed1, mixed2, identical items, and made-up class mixes (`mix-S-F-seed`).
 
+**Route lists:** items of three widths and five height ranges (`MIXED_BINS=5`), 5 mm margin, set-down in all 36 cells, file hash `a052cd373da2bb56`. Chosen on development data because the earlier two height ranges lose capacity (13, 17, 19, 21 items for K = 0 to 3 against 15, 19, 20, 22 for all three development inventories). The cell sets of the envelope for all 15 classes are already known. So the lower limits hold for the new inventories before they are generated; what is open is whether each inventory reaches them.
+
 ## What is fixed when N changes
 
 An inventory is an ordered list of 25 items. Size `n` means its first `n` items. So sizes are nested, `K*(I_n)` cannot fall with `n` (S2 in [minimax_formulation.md](minimax_formulation.md)), and "the most items that can be served within K" is well defined for each inventory.
@@ -21,8 +23,12 @@ random, aisles, greedy, climb (the optimiser of the earlier phases), cells (enve
 - **Primary:** stages against climb, items short of the capacity, averaged over K and seeds within an inventory. The unit is the inventory (16). Exact two-sided sign test, ties dropped, at 0.05, and the mean difference with a 95% bootstrap interval over inventories.
 - **Secondary, no claim of significance:** stages against joint (does splitting the choice cost anything or help), stages against cells and against assign (what each choice is worth alone), CPU time to an arrangement.
 
-Expected from three development inventories: stages 0 to 0.5 items short, joint 0.3 to 0.7, climb 0.3 to 1.2, assignment or cells alone 4 or more.
+Expected from three development inventories (mean over K): stages 0.17 items short, joint 0.28, climb 0.86, random 3.4, greedy and aisles 4 to 5, cells alone 4.9, assignment alone 5.0. Most of what stages loses is at K = 0.
 
 ## What this does not test
 
 Whether arrangements work in simulation. Layouts for execution are chosen separately, and every attempt is reported. The capacities hold for the route lists, a restricted set of motions on a grid.
+
+## Descriptive study of the mix
+
+Made-up lists of 25 items with a share of 0, 50 or 100% short items and 0, 50, 80, 92 or 100% fat ones, one draw each, K = 0, 1, 2, the envelope built from the classes that occur. Question: from which mix on is the envelope no longer reached?
