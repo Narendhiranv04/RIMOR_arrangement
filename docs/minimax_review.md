@@ -26,7 +26,7 @@ Fewest relocations for N items, `K*(N)`, and most items for K relocations, `N*(K
 
 | K | Most items | Arrangements of that size | One item more | CPU s for the proof | Executed |
 |---|---|---|---|---|---|
-| 0 | **15** | 1 | none at 16 | 0.2 | EXEC0 |
+| 0 | **15** | 1 | none at 16 | 0.2 | not reached: the arrangement fails at one item |
 | 1 | **18** | 70 | none at 19 | 4 | **18**, all 18 requests |
 | 2 | **21** | 2 | none at 22 | 11 | 20 (earlier phase). At 21 both arrangements fail at two items |
 | 3 | **22** | 883 (finer grid) | none at 23 | 310 | **22**, all 22 requests |
@@ -52,7 +52,7 @@ Items of three widths and five height ranges, 63 to 178 mm high, cylinders and b
 - **All 64 cases are settled with no gap**, in 6 CPU seconds for the 16 inventories together, after 870 s for the envelope, once.
 - **An item mix costs no capacity if it is placed well.** Every inventory reaches the limit of the envelope. That needs both choices, as the methods below show.
 - **It ends when almost all items are fat.** With made-up mixes the limit was reached with up to 80% fat items in most cases. With 92% fat ones capacity falls to 14 (K = 0) and 17 (K = 1), with only fat ones to 14, 16 and 19. All items short: 13, 17 and 19 or 20. One of 45 such cases stayed open (16 to 20).
-- **Correction to earlier results.** Mixed sets of 20 were reported to need up to three relocations. That came from rounding heights to two classes. With five, two are enough, and it was executed for EXECM.
+- **Correction to earlier results.** Mixed sets of 20 were reported to need up to three relocations. That came from rounding heights to two classes. With five, two are enough, and it was executed for mixed0, mixed1 and mixed2.
 
 ## Methods
 
@@ -79,7 +79,20 @@ The same 30,000 arrangements scored by the same test, three seeds, at the proven
 
 CPU seconds for the proof that one more item is impossible, one part changed at a time.
 
-ABLATION
+| | K = 1, 19 items | K = 2, 22 items | K = 3, 24 items |
+|---|---|---|---|
+| **As used** | 3.8 | 11 | 112 |
+| No memory of conflicts | 2.0 | 197 | more than 600 |
+| 200 conflicts instead of 4,000 | 0.6 | 11 | 167 |
+| 20,000 conflicts | 12 | 24 | – |
+| No bound from disjoint conflicts | 12 | 43 | – |
+| Conflicts not handed down | 1.6 | 9.7 | – |
+| Smallest of four conflicts | 4.1 | 11 | – |
+| Cell by cell, no conflicts | 1.6 | 145 | – |
+| … plans reused as certificates | 1.1 | 117 | – |
+| … and conflicts learned | 9.4 | 189 | – |
+
+– : not run. One thread; the time limit was 600 s.
 
 - **Remembering conflicts** is what makes K ≥ 2 possible. At K ≤ 1 it costs more than it saves.
 - **Packing disjoint conflicts** saves a factor of 3 to 4.
@@ -90,7 +103,19 @@ ABLATION
 
 Every arrangement tried is counted. A layout is given up at its first request without a working plan.
 
-EXECUTION
+| Items | K | Arrangements tried | Result | Second execution | Loading |
+|---|---|---|---|---|---|
+| 14 and 15 cylinders | 0 | 2 of 5, and the only one | none works | | |
+| 17 cylinders, 8 mm | 1 | 23 of 136 | none works | | |
+| 18 cylinders, 5 mm | 1 | 19 of 70 | **works** | 18 of 18 | 18 of 18 |
+| 21 cylinders | 2 | both | 19 of 21 requests in each | | |
+| 22 cylinders, 8 mm | 3 | 2 of 8 | none works; 20 of 22 requests | | |
+| 22 cylinders, 5 mm | 3 | 2 of 280 | **works** | 22 of 22 | 22 of 22 |
+| mixed0, 20 items | 2 | 2 | **works** | 20 of 20 | 20 of 20 |
+| mixed1, 20 items | 2 | 4 | **works** | 20 of 20 | 20 of 20 |
+| mixed2, 20 items | 2 | 1 | **works** | PENDING | PENDING |
+
+Arrangements not tried were passed over because an item had only plans that had failed before. That is experience with one planner, not a proof. Six cases (mixed104 with 20 items, mixed sets with 22, and fewer cylinders for K = 0) are PENDING.
 
 - **The back rows are the weak spot.** Failures are almost all in the two back rows, where the lists are least reliable: single ways there are realised in 5 of 18 cases, further forward in 19 of 22.
 - **Requests start from exact positions.** From the positions where the arm's own loading leaves the items, up to 12 mm off, the stored paths serve 14 of 22 requests and, for the first plan at 18 items, 6 of 18. Planning for that is the subject of the earlier phases and was not repeated here.
