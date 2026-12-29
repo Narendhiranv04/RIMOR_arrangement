@@ -1,4 +1,7 @@
-"""Route lists that no continuous motion can beat: limits from them hold for the real arm under the planner's rules, not only on a grid.
+"""Superseded by sim/fine.py. Route lists that no continuous motion can beat, if the hand keeps its yaw until the item is almost outside.
+
+Correction of 29 December 2026: the planner may turn the item from x = 0.21 m on (extract.STRIP), and this file ends the fixed yaw only at 0.13 m. So its limits hold for a
+narrower rule than the planner's.
 
   GRID_MM=1 python -m sim.outer --out outer5.json                    (then: python -m sim.bound --routes outer5.json --moves 1 --out o1.json)
 

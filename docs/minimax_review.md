@@ -145,10 +145,10 @@ Arrangements not tried were passed over because an item had only plans that had 
 |---|---|
 | Capacities, "none at N + 1", arrangements lists | exact for the lists; the lists are complete for the tables |
 | The same on a finer grid | checked for identical items, K = 0 to 3 |
-| "Impossible" for the arm on any path | only from a weaker model: 20 or more cylinders need at least 1 relocation (earlier phase), 26 or more at least 2, 30 or more at least 3 |
+| "Impossible" for the arm on any path | **Corrected on 29 December.** The limits first given here (20 cylinders need at least 1 relocation, 26 at least 2, 30 at least 3) assumed that the hand keeps its yaw until the item is almost outside. The planner may turn it earlier, so they do not hold for every motion it can make. [The final review](final_review.md) has limits that do, for stated clearances |
 | Arrangement works | executed twice in simulation from exact positions, never on a robot |
 
-So for the arm itself the optimum at 20 cylinders lies between 1 and 2, and at 22 between 1 and 3. The gap is not in the search but in the model of what the arm cannot do. A second planner found a path in 2 of 24 cases that the lists call blocked.
+So this phase gives upper values for the arm, but no lower ones. The gap is not in the search but in the model of what the arm cannot do. A second planner found a path in 2 of 24 cases that the lists call blocked.
 
 ## Is it new?
 

@@ -9,7 +9,7 @@
 | Why did mixed sets need three relocations? | Lists for single heights | Rounding heights to two classes cost up to two items. Five classes |
 | Does a finer grid change the answer? | 5 mm and 3° instead of 7.5 mm and 5° | No |
 | Are the lists right? | Edges, 40 forced ways in simulation, 24 blocks with another planner | Edges fine. 16 of 40 ways fail, mostly in the back rows. 2 of 24 blocks are wrong |
-| Can limits be made valid for every motion? | Weaker planar model | Only weakly: 26 items need 2, 30 need 3 |
+| Can limits be made valid for every motion? | Weaker planar model | Only weakly, and with a mistake: see the correction in the review |
 | Do mixed inventories reach the limit? | Frozen test, 16 new inventories, K = 0 to 3 | Yes, 64 of 64 |
 | Does choosing cells first help? | Same number of arrangements scored | Yes against hill climbing (16 of 16), a little against annealing on both (13 to 3) |
 | From which mix on is the limit missed? | 15 made-up mixes | From 80 to 92% fat items on |

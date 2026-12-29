@@ -64,7 +64,7 @@ So 16 of 40 ways are not realised. For 10 the finer check found no valid path (l
 
 **5. Does the height range of an item class matter?** Yes, a lot. A mixed item is tested at the lowest, middle and highest height of its class. With two height classes the most items that any mix can reach is 13, 17, 19 and 21 for K = 0 to 3. With five narrower ones it is 15, 19, 20 and 22. The earlier result that mixed sets of 20 need three relocations came from this rounding. Here refinement pays, and it is what the mixed results use.
 
-**6. Which "no" also holds for continuous motion?** `sim.outer` keeps only the plane outline of hand and item and, at the grasp, links 6 and 7, with all grid errors subtracted. What it forbids is forbidden for every continuous motion under the planner's rules. It certifies only 1 of 150 smallest blocking sets. Its limits are therefore weak: see the results.
+**6. Which "no" also holds for continuous motion?** `sim.outer` keeps only the plane outline of hand and item and, at the grasp, links 6 and 7, with all grid errors subtracted. It certifies only 1 of 150 smallest blocking sets. *Correction, 29 December:* it also assumes that the hand keeps its yaw until the item is almost outside, which the planner does not require. So what it forbids is not forbidden for every motion. It is replaced by the boxes in [cover.md](cover.md).
 
 **What this means for the arrangement search.** Limits from the lists are stable against the grid, so they describe the restricted motions well. They are not limits for the arm. Arrangements from the lists must be executed, and some fail, mostly through items in the back rows. That is why `sim.realise` goes through the optimal arrangements until one works.
 

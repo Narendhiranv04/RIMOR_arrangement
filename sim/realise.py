@@ -12,9 +12,12 @@ A layout is passed over if some item has only plans that failed before: the same
 planner, used to order the attempts. It is no proof, and such layouts are counted as passed over, not as impossible.
 """
 import argparse
+import gc
 import json
 import os
+import pickle
 import random
+import sys
 import time
 from pathlib import Path
 
@@ -138,7 +141,15 @@ def main():
     old = [json.loads(x) for x in (a.out / "layouts.jsonl").read_text().splitlines()] if (a.out / "layouts.jsonl").exists() else []
     seen = {tuple(map(tuple, x["layout"])) for x in old}                       # a repeated command goes on with the layouts that were not tried
     log, t0, passed, tried, done = (a.out / "attempts.jsonl").open("a"), time.process_time(), 0, 0, None
-    tried = len(old)
+    tried, state = len(old), a.out / "state.pkl"
+    if os.environ.pop("GO_ON", None):                                          # the same process, started afresh by leave() below: CPU time runs on
+        P.failed, t0 = pickle.loads(state.read_bytes())
+
+    def leave():
+        """Memory grows from one layout to the next. Past 12 GB the process starts itself afresh and goes on, with what it knows about failed plans."""
+        if int(open("/proc/self/statm").read().split()[1]) * os.sysconf("SC_PAGE_SIZE") > 12e9:
+            state.write_bytes(pickle.dumps((P.failed, t0)))
+            os.execve(sys.executable, sys.orig_argv, dict(os.environ, GO_ON="1"))
     witness.Bench.clean = a.clean
     if same:
         witness.init(a.tables, a.margin, K, None, "nominal", a.limit)
@@ -161,6 +172,8 @@ def main():
             continue
         if not same:
             from .mixed import bench
+            witness.B = None
+            gc.collect()                                                       # the tables of the layout before: up to 2 GB
             witness.B = bench(a.tables, a.routes, a.margin, a.inventory, a.limit, xy)
             witness.B.exit = a.exit
         tag, order, bad = f"L{tried:03d}/", unload(cells), None
@@ -203,6 +216,7 @@ def main():
             done = lay
             (a.out / "layout.json").write_text(json.dumps(lay))
             break
+        leave()
     print("found" if done else "none found", "| arrangements", len(todo), "tried", tried, "passed over", passed, "CPU s", round(time.process_time() - t0), flush=True)
 
 

@@ -2,6 +2,8 @@
 
 *Later result: with the whole arm modelled, at most 15 items, not 19, can all leave directly, and one move at 20 items is impossible. See [arm_review.md](arm_review.md).*
 
+*Correction, 30 December 2026: the limit of 19 below assumed that the hand keeps its yaw until it is farther outside than the planner requires. It is therefore not a limit for every allowed motion. "20 items need at least one move" still holds: a newer proof covers continuous motion and excludes 18 or more at these clearances. See [final_review.md](final_review.md).*
+
 **No.** In the corridor model, the two-aisle layouts need 0 moves at 20 and 24 items and 1 at 25. With the arm's geometry they need at least 3, 3 and 4. A free lane one cell wide is too narrow for the hand, and a lane two cells wide is too narrow for the wrist.
 
 **No 20-item layout of identical cylinders reaches zero moves** under the planner's 5 mm clearance rule. At most 19 can all leave directly, against 24 in the corridor model. How many moves 20 items do need is open: at least one, with no upper limit established.
