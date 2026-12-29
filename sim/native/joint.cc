@@ -15,6 +15,7 @@ static double now() { return std::chrono::duration<double>(std::chrono::steady_c
 // Local search from `at`: swap two items of different classes, or put an item in an empty cell. free = 0: only swaps. free = 2: only moves to empty cells.
 // free = 3: a new random arrangement every time (random search).
 extern "C" int joint_climb(Model* m, int* at, int k, int64_t evals, uint64_t seed, double hot, double cold, int free, int enough, double seconds, int64_t* used, int* score) {
+  if (!usable(k)) return -2;
   uint64_t z = seed * 0x9E3779B97F4A7C15ull + 1; int64_t tests = 0; Step p[8];
   auto rnd = [&](int n) { z ^= z << 13; z ^= z >> 7; z ^= z << 17; return (int)((z >> 11) % n); };
   auto pick = [&](uint64_t c) { for (int i = rnd(__builtin_popcountll(c)); i--;) c &= c - 1; return (int)__builtin_ctzll(c); };
@@ -113,6 +114,7 @@ struct Assign {
 // For each set of cells: 1 if the classes (count[0..NK-1], as many as the set has cells) can be assigned so that every item leaves within k, 0 if not, -1 if time ran out.
 // layout gets the classes by cell of the first success (stop = 1 ends there). stats: sets done, nodes, retrieval tests, conflicts recalled, conflicts kept.
 extern "C" int joint_assign(Model* m, const uint64_t* sets, int n, const int* count, int k, int threads, double seconds, int stop, int8_t* verdict, int* layout, int64_t* stats) {
+  if (!usable(k)) return -2;
   std::atomic<int> at{0}, found{0}; std::atomic<bool> halt{false}; std::mutex lock; double until = now() + seconds;
   memset(stats, 0, 5 * sizeof *stats);
   std::vector<std::thread> pool;

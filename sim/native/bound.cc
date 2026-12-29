@@ -11,16 +11,23 @@
 #include <cstdint>
 #include <cstring>
 #include <mutex>
+#include <memory>
 #include <thread>
 #include <vector>
 typedef uint64_t B;
 static const int N = 36;
 static const B ALL = (1ull << N) - 1;
+static const int KMAX = 4;                             // most relocations supported. Counters and buffers are sized by it; every entry point refuses more
+static inline bool usable(int k) { return k >= 0 && k <= KMAX; }
 static inline B bit(int k) { return 1ull << k; }
 static inline int count(B s) { return __builtin_popcountll(s); }
 #define EACH(k, s) for (B k##_ = (s), k = 0; k##_ && (k = __builtin_ctzll(k##_), true); k##_ &= k##_ - 1)
 
-struct Model { std::vector<B> way[N][N + 1]; };        // [from][to, or N for out]: smallest sets of cells that must be empty
+struct Model {
+  std::vector<B> way[N][N + 1]; const uint64_t id;      // id: never used twice, so a cache cannot mistake a new model at an old address for the old one
+  Model() : id(next()) {}
+  static uint64_t next() { static std::atomic<uint64_t> n{0}; return ++n; }
+};                                                      // [from][to, or N for out]: smallest sets of cells that must be empty
 struct Mv { int o, c; B p; };
 
 // The moves that are possible with the cells in s occupied. Shared by all targets and remembered per thread.
@@ -38,7 +45,7 @@ struct Moves {
 };
 
 struct Judge {
-  const Model& m; Moves moves[4]; int64_t calls[5] = {0};
+  const Model& m; Moves moves[KMAX]; int64_t calls[KMAX + 1] = {0};
   Judge(const Model& m) : m(m) {}
 
   // Can t leave within k relocations of other items? need: cells whose emptiness the found plan relies on.
@@ -90,15 +97,22 @@ struct Judge {
   }
 };
 
-struct Store {                                          // learned conflicts, listed under each of their cells. Append only.
-  static const int CAP = 1 << 20;
-  std::vector<B> list[N]; std::atomic<int> len[N]; std::mutex lock; std::atomic<int64_t> total{0};
-  Store() { for (int k = 0; k < N; k++) { list[k].resize(CAP); len[k] = 0; } }
+struct Store {                                          // learned conflicts, listed under each of their cells. Append only, read without a lock.
+  static const int CHUNK = 4096, PARTS = 256;            // memory is taken in pieces as it is needed and never moves
+  std::atomic<B*> part[N][PARTS]; std::atomic<int> len[N]; std::mutex lock; std::atomic<int64_t> total{0};
+  Store() { for (int k = 0; k < N; k++) { len[k] = 0; for (auto& p : part[k]) p = nullptr; } }
+  ~Store() { for (auto& r : part) for (auto& p : r) delete[] p.load(); }
+  Store(const Store&) = delete;
+  B at(int k, int i) const { return part[k][i / CHUNK].load(std::memory_order_acquire)[i % CHUNK]; }
   void add(B c) {
     std::lock_guard<std::mutex> g(lock);
     int k0 = __builtin_ctzll(c);
-    for (int i = len[k0] - 1, e = std::max(0, i - 20000); i >= e; i--) if ((list[k0][i] & c) == list[k0][i]) return;
-    EACH(k, c) if (len[k] < CAP) { list[k][len[k]] = c; len[k]++; }
+    for (int i = len[k0] - 1, e = std::max(0, i - 20000); i >= e; i--) if ((at(k0, i) & c) == at(k0, i)) return;
+    EACH(k, c) if (len[k] < CHUNK * PARTS) {
+      int i = len[k]; auto& p = part[k][i / CHUNK];
+      if (!p) p = new B[CHUNK];
+      p.load()[i % CHUNK] = c; len[k] = i + 1;
+    }
     total++;
   }
 };
@@ -131,8 +145,8 @@ struct Search {
     return true;
   }
   void units(State& a, int u) {                         // candidates that would complete a conflict with the item just put at u
-    const B *l = store.list[u].data(); int e = store.len[u];
-    for (int i = 0; i < e; i++) { B left = l[i] & ~a.s; if (!(left & (left - 1))) if (left & a.cand) { a.cand &= ~left; pruned++; } }
+    int e = store.len[u];
+    for (int i = 0; i < e; i++) { B left = store.at(u, i) & ~a.s; if (!(left & (left - 1))) if (left & a.cand) { a.cand &= ~left; pruned++; } }
   }
   int bound(const State& a, B cand) {
     int b = count(cand);
@@ -144,8 +158,8 @@ struct Search {
     EACH(v, a.cand) {
       if (!(a.cand >> v & 1)) continue;
       if (learn) {
-        const B *l = store.list[v].data(); int e = store.len[v]; bool hit = false;
-        if (a.size < 2 || e < 256) for (int i = 0; i < e && !hit; i++) hit = !(l[i] & ~a.s & ~bit(v));
+        int e = store.len[v]; bool hit = false;
+        if (a.size < 2 || e < 256) for (int i = 0; i < e && !hit; i++) hit = !(store.at(v, i) & ~a.s & ~bit(v));
         if (hit) { a.cand &= ~bit(v); pruned++; continue; }
       }
       b = a;
@@ -199,15 +213,16 @@ void bound_store_drop(Store* s) { delete s; }
 int64_t bound_conflicts(Store* s) { return s->total; }
 int bound_list(Store* s, B* out, int cap) {             // every conflict once
   int n = 0;
-  for (int k = 0; k < N; k++) for (int i = 0; i < s->len[k] && n < cap; i++) if (__builtin_ctzll(s->list[k][i]) == k) out[n++] = s->list[k][i];
+  for (int k = 0; k < N; k++) for (int i = 0; i < s->len[k] && n < cap; i++) if (__builtin_ctzll(s->at(k, i)) == k) out[n++] = s->at(k, i);
   return n;
 }
 void bound_learn(Store* s, B c) { s->add(c); }
 
 // Fewest relocations by item, or k + 1. Returns what cannot be unloaded.
 B bound_all(Model* m, B s, int k, int* need) {
-  static thread_local Judge* j = nullptr; static thread_local Model* of = nullptr;
-  if (of != m) { delete j; j = new Judge(*m); of = m; }
+  static thread_local std::unique_ptr<Judge> j; static thread_local uint64_t of = 0;
+  if (!usable(k)) { for (int t = 0; t < N; t++) need[t] = -2; return ~0ull; }
+  if (of != m->id) { j.reset(new Judge(*m)); of = m->id; }
   B x;
   for (int t = 0; t < N; t++) { need[t] = -1; if (s >> t & 1) { int i = 0; while (i <= k && !j->within(t, s, i, &x)) i++; need[t] = i; } }
   return j->stuck(s);
@@ -217,6 +232,7 @@ B bound_all(Model* m, B s, int k, int* need) {
 // tail: most items in order[i..] or null. stats: nodes, candidates tested, targets planned, candidates cut by a conflict, cut by a bound, found, largest, pieces, pieces done, inner states
 int bound_search(Model* m, Store* store, int k, int n, const int* order, int len, int flags, const int* tail, int first, int threads, int cap, double seconds, int64_t most,
                  int64_t* stats, B* layouts) {
+  if (!usable(k)) return -2;
   Search q{*m, k, n, order, len, cap, (flags & 4) != 0, (flags & 1) != 0, (flags & 2) != 0, tail, *store, most};
   q.until = Search::now() + seconds;
   std::vector<Search::State> level, next;
@@ -263,6 +279,7 @@ int bound_search(Model* m, Store* store, int k, int n, const int* order, int len
 // Local search with the exact retrieval test as score: (items that cannot be unloaded, items over k, total relocations, k + 1 for those over k).
 // Moves one item to an empty cell, equal scores accepted, simulated annealing on the weighted sum with temperature falling from hot to cold.
 extern "C" int bound_climb(Model* m, B* layout, int k, int64_t evals, uint64_t seed, double hot, double cold, int enough, double seconds, int64_t* used, int* score) {
+  if (!usable(k)) return -2;
   Judge j(*m); B s = *layout, x; uint64_t z = seed * 0x9E3779B97F4A7C15ull + 1;
   auto rnd = [&](int n) { z ^= z << 13; z ^= z >> 7; z ^= z << 17; return (int)((z >> 11) % n); };
   auto pick = [&](B c) { for (int i = rnd(count(c)); i--;) c &= c - 1; return (int)__builtin_ctzll(c); };
@@ -376,6 +393,7 @@ struct Core {
 
 // All sets of n cells of `among` that contain `with` and are feasible, up to cap. flags: 4 loadable, 8 hand parts down, 16 pack disjoint parts.
 extern "C" int bound_cores(Model* m, int k, int n, B with, B among, int flags, int tries, int memory, int threads, int cap, double seconds, int64_t* stats, B* layouts) {
+  if (!usable(k)) return -2;
   Core q{*m, k, n, (flags & 4) != 0, (flags & 8) != 0, (flags & 16) != 0, tries, cap};
   q.until = Search::now() + seconds; q.memory = memory;
   Core::book() = {};

@@ -20,7 +20,14 @@ CELLS = [(r, c) for r in range(6) for c in range(6)]
 P = lambda a, t: a.ctypes.data_as(C.POINTER(t))
 cells_of = lambda s: [k for k in range(36) if s >> k & 1]
 CERT, LEARN, LOAD = 1, 2, 4
+MOST = 4                                                # most relocations the native code supports (KMAX in bound.cc)
 STATS = "nodes", "candidates", "planned", "cut_by_conflict", "cut_by_bound", "found", "largest", "pieces", "pieces_done", "states"
+
+
+def supported(k):
+    if not isinstance(k, (int, np.integer)) or not 0 <= k <= MOST:
+        raise ValueError(f"{k!r} relocations: supported are 0 to {MOST}")
+    return int(k)
 
 
 def smallest(sets):
@@ -52,22 +59,35 @@ class Bound:
         self.L = L = library()
         L.bound_model.restype = L.bound_store.restype = C.c_void_p
         L.bound_all.restype, L.bound_conflicts.restype = C.c_uint64, C.c_int64
+        self.store = None                                                      # of learned conflicts, made when first needed
         self.m = C.c_void_p(L.bound_model(P(a, C.c_int32), P(b, C.c_int32), P(u, C.c_uint64), len(rows)))
+
+    def close(self):
+        """Give the native memory back. Also done when the object goes."""
         self.fresh()
+        if getattr(self, "m", None):
+            self.L.bound_drop(self.m)
+            self.m = None
+
+    def __del__(self):
+        if getattr(self, "L", None):
+            self.close()
 
     def fresh(self):
         """Forget the learned conflicts. They depend on the number of relocations."""
-        if hasattr(self, "store"):
+        if getattr(self, "store", None):
             self.L.bound_store_drop(self.store)
-        self.store = C.c_void_p(self.L.bound_store())
+        self.store = None
 
     def least(self, s, k):
         """(fewest relocations by cell, -1 for empty and k + 1 for more; the set that cannot be unloaded)."""
         need = np.zeros(36, np.int32)
-        left = self.L.bound_all(self.m, C.c_uint64(s), k, P(need, C.c_int32))
+        left = self.L.bound_all(self.m, C.c_uint64(s), supported(k), P(need, C.c_int32))
         return need, left
 
     def conflicts(self):
+        if not self.store:
+            return []
         n = self.L.bound_conflicts(self.store)
         out = np.zeros(max(n, 1), np.uint64)
         return [int(x) for x in out[:self.L.bound_list(self.store, P(out, C.c_uint64), len(out))]]
@@ -79,6 +99,8 @@ class Bound:
 
     def search(self, k, n, order=None, flags=CERT | LEARN | LOAD, tail=None, first=False, threads=3, keep=1, seconds=3600, most=200_000):
         order = np.array(self.order() if order is None else order, np.int32)
+        supported(k)
+        self.store = self.store or C.c_void_p(self.L.bound_store())
         stats, out = np.zeros(10, np.int64), np.zeros(max(keep, 1), np.uint64)
         t0 = time.time()
         c0 = time.process_time()
@@ -94,6 +116,7 @@ class Bound:
 
     def cores(self, k, n, among=(1 << 36) - 1, given=0, hand=True, pack=True, load=True, tries=1, memory=0, threads=3, keep=1, seconds=3600):
         """Every feasible set of n cells inside `among` that contains `given`, by conflicts (see bound.cc)."""
+        supported(k)
         stats, out, t0, c0 = np.zeros(8, np.int64), np.zeros(max(keep, 1), np.uint64), time.time(), time.process_time()
         whole = self.L.bound_cores(self.m, k, n, C.c_uint64(given), C.c_uint64(among), 4 * load + 8 * hand + 16 * pack, tries, memory, threads, keep, C.c_double(seconds), P(stats, C.c_int64), P(out, C.c_uint64))
         r = dict(zip(("nodes", "cores", "cut_by_bound", "found", "pieces", "pieces_done", "states", "recalled"), map(int, stats)))
@@ -102,6 +125,7 @@ class Bound:
 
     def climb(self, k, start, evals, seed, hot=3.0, cold=0.15, enough=False, seconds=3600):
         """Local search from the cell set `start`. Returns (cell set, (not unloaded, over k, total), layouts scored)."""
+        supported(k)
         s, used, score = C.c_uint64(start), C.c_int64(), (C.c_int * 3)()
         self.L.bound_climb(self.m, C.byref(s), k, C.c_int64(evals), C.c_uint64(seed), C.c_double(hot), C.c_double(cold), int(enough), C.c_double(seconds), C.byref(used), score)
         return s.value, tuple(score), used.value
@@ -157,7 +181,9 @@ if __name__ == "__main__":
     a = ap.parse_args()
     os.nice(15)
     d = json.load(open(a.routes))
-    M, out = Bound(d["routes"]), dict(rules={k: v for k, v in d.items() if k != "routes"}, runs=[])
+    here = Path(__file__).parent
+    M, out = Bound(d["routes"]), dict(rules={k: v for k, v in d.items() if k != "routes"}, routes=hashlib.sha256(Path(a.routes).read_bytes()).hexdigest()[:16],
+                                      code=hashlib.sha256(Path(__file__).read_bytes() + (here / "native" / "bound.cc").read_bytes()).hexdigest()[:16], runs=[])
     for k in a.moves:
         M.fresh()
         if a.ablate:

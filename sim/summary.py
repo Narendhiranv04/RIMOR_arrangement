@@ -40,8 +40,37 @@ def compare(rows):
     return out
 
 
+def evidence(runs):
+    """What a list of searches (sim.bound) says for each K. least: the most items some layout was found for. most: one less than the smallest size that a
+    finished search excludes, or None if no size is excluded. status: exact if the two meet, else open. optima: how many layouts of that size there are, or None if not
+    all were listed. Raises on histories that contradict themselves or lack their status."""
+    out = {}
+    for r in runs:
+        missing = {"moves", "items", "status", "found"} - set(r)
+        if missing or r["status"] not in ("all", "found", "none", "stopped"):
+            raise ValueError(f"not a finished record: {r}")
+        if (r["status"] in ("all", "found")) != (r["found"] > 0):
+            raise ValueError(f"status and number of layouts disagree: {r}")
+        e = out.setdefault(r["moves"], dict(least=0, most=None, optima=None))
+        if r["status"] in ("all", "found"):
+            if any(bin(x).count("1") != r["items"] for x in r.get("layouts", [])):
+                raise ValueError(f"a layout does not have {r['items']} items")
+            if r["items"] >= e["least"]:
+                e.update(least=r["items"], optima=r["found"] if r["status"] == "all" else None)
+        if r["status"] == "none":
+            e["most"] = min(r["items"] - 1, 36 if e["most"] is None else e["most"])
+    for a, b in zip(sorted(out), sorted(out)[1:]):                             # what fewer relocations serve, more serve as well
+        if out[b]["least"] < out[a]["least"]:
+            out[b].update(least=out[a]["least"], optima=None)
+    for k, e in out.items():
+        if e["most"] is not None and e["least"] > e["most"]:
+            raise ValueError(f"K = {k}: a layout with {e['least']} items and a proof that there is none with {e['most'] + 1}")
+        e["status"] = "exact" if e["least"] == e["most"] else "open"
+    return out
+
+
 def tried(folder):
-    """One folder of sim.realise."""
+    """One folder of sim.realise. Refuses histories in which the counts of a working layout do not belong together."""
     folder = Path(folder)
     lays = [json.loads(x) for x in (folder / "layouts.jsonl").read_text().splitlines()]
     rows = [json.loads(x) for x in (folder / "attempts.jsonl").read_text().splitlines()]
@@ -49,12 +78,19 @@ def tried(folder):
     good = [x for x in lays if x["works"]]
     if good:
         out["layout"] = {k: good[-1][k] for k in ("layout", "unload", "least")}
+        cells = {tuple(c) for c in good[-1]["layout"]}
+        served = {tuple(r["target"]) for r in rows if r["ok"] and r["key"].startswith(good[-1]["tag"]) and r.get("target")}
+        if len(cells) != out["items"] or served != cells:
+            raise ValueError(f"{folder}: called working, but {len(served & cells)} of {len(cells)} different targets have an accepted request")
         made = {r["key"]: r["moves"] for r in rows if r["ok"] and r["key"].startswith(good[-1]["tag"]) and r.get("target")}
         out["relocations_executed"] = [len(m) if isinstance(m, list) else m for m in made.values()]
     for name in ("replay", "load", "placed"):
         f = folder / f"{name}.jsonl"
         if good and f.exists():
             r = [json.loads(x) for x in f.read_text().splitlines()]
+            seen = [json.dumps(x.get("target", x.get("key", i))) for i, x in enumerate(r)]
+            if len(set(seen)) != len(seen):
+                raise ValueError(f"{f}: a target is counted twice")
             out[name] = [sum(x["ok"] for x in r), len(r)]
     return out
 
@@ -131,11 +167,8 @@ if __name__ == "__main__":
     for f in a.identical:
         d = read(f)
         rules = {k: v for k, v in d["rules"].items() if k in ("margin", "relaxed", "step", "nphi", "size", "model")}
-        cap = {}
-        for r in d["runs"]:
-            if r["found"]:
-                cap[r["moves"]] = max(cap.get(r["moves"], 0), r["items"])
-        same.append(dict(name=Path(f).stem, rules=rules, capacity=cap, steps=[{k: r[k] for k in ("moves", "items", "status", "found", "nodes", "states", "cpu_s")} for r in d["runs"]]))
+        known = evidence(d["runs"])
+        same.append(dict(name=Path(f).stem, rules=rules, capacity={k: e["least"] for k, e in known.items()}, evidence=known, steps=[{k: r[k] for k in ("moves", "items", "status", "found", "nodes", "states", "cpu_s")} for r in d["runs"]]))
     short = lambda r: dict(inventory=r["inventory"], stairs=[{k: s[k] for k in ("moves", "least", "most", "layout", "counts", "cpu_s")} | dict(proof={n: h["by"] for n, h in s["how"].items() if int(n) <= s["least"] + 1}) for s in r["stairs"]])
     res = dict(identical=json.loads(json.dumps(same)), mixed=[short(r) for f in a.mixed for r in read(f)], methods=compare(read(a.methods)), mix=[short(r) for r in read(a.mix)] if a.mix else [],
                ablation=[r for f in a.ablation for r in read(f)["runs"]], runs=[tried(f) for f in a.runs], whole=[whole(f) for f in a.whole], methods_as_frozen=compare(read(a.first)) if a.first else None, audit={x.split("=")[0]: read(x.split("=")[1]) for x in a.audit})

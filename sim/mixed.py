@@ -84,6 +84,13 @@ def compiled(name, text, tag, flags=()):
 
 
 # ---- fewest relocations
+def supported(k, most=7):
+    """The native code keeps plans in fixed buffers (KMAX in mixed.cc)."""
+    if not isinstance(k, (int, np.integer)) or not 0 <= k <= most:
+        raise ValueError(f"{k!r} relocations: supported are 0 to {most}")
+    return int(k)
+
+
 class Moves:
     """The route lists in native code. at: the item class in each of the 36 cells, -1 for empty."""
 
@@ -99,12 +106,14 @@ class Moves:
 
     def least(self, at, t, k):
         """(fewest relocations up to k, the moves), or (None, [])."""
+        supported(k)
         at, plan = np.array(at, np.int32), np.zeros(16, np.int32)
         r = self.L.mixed_least(self.m, P(at, C.c_int), t, k, P(plan, C.c_int), C.byref(self.tests))
         return (None, []) if r < 0 else (r, plan[:2 * r].reshape(-1, 2).tolist())
 
     def all(self, at, k):
         """(fewest relocations by cell, k + 1 if more; items that cannot be unloaded; an unloading order)."""
+        supported(k)
         at, need, order = np.array(at, np.int32), np.zeros(36, np.int32), np.zeros(36, np.int32)
         stuck = self.L.mixed_all(self.m, P(at, C.c_int), k, P(need, C.c_int), P(order, C.c_int), C.byref(self.tests))
         n = int((at >= 0).sum())
@@ -478,11 +487,36 @@ def compile_one(job):
     return g, w, y, out, n, round(time.process_time() - t0, 1)
 
 
+def digest(folder):
+    """The contents of a table folder."""
+    h = hashlib.sha256()
+    for f in sorted(Path(folder).glob("*.npz")):
+        h.update(f.name.encode() + hashlib.sha256(f.read_bytes()).digest())
+    return h.hexdigest()[:16]
+
+
+def parts(log, made):
+    """What a stopped run has finished: {(height, width, yaw): row}. The first line says what the rows were made from; another origin, or none, is refused.
+    A last line cut off in the middle is dropped."""
+    if not log.exists():
+        log.write_text(json.dumps(made) + "\n")
+        return {}
+    text = log.read_text()
+    if text and not text.endswith("\n"):
+        text = text[:text.rfind("\n") + 1]
+        log.write_text(text)
+    rows = [json.loads(x) for x in text.splitlines()]
+    if not rows or not isinstance(rows[0], dict) or rows[0] != json.loads(json.dumps(made)):
+        raise ValueError(f"{log} was made from other tables, settings or code, or does not say from which: use another --out")
+    return {tuple(r[:3]): r for r in rows[1:]}
+
+
 def lists(folder, margin, workers, out, dests=(OUT, *range(DEST))):
     """Route lists of all tables, joined by item class. A short item is only ever gripped near its top."""
     from multiprocessing import get_context
     t0, got, cpu, queries, log = time.time(), {}, 0, 0, Path(out).with_suffix(".parts.jsonl")
-    done = {tuple(r[:3]): r for r in map(json.loads, log.read_text().splitlines())} if log.exists() else {}
+    made = dict(made=dict(contents=digest(folder), margin=margin, dests=list(dests), source=source(), bins=len(SPAN)))
+    done = parts(log, made)
     jobs = [(folder, margin, g, w, y, None, dests) for w in range(3) for g in range(len(LEVELS)) for y in range(16) if (g, w, y) not in done]
     with get_context("spawn").Pool(workers) as pool, log.open("a") as f:
         for r in pool.imap_unordered(compile_one, jobs):
@@ -494,7 +528,12 @@ def lists(folder, margin, workers, out, dests=(OUT, *range(DEST))):
         for t, c, u in r[3]:
             got.setdefault((3 * LEVELS[g][0] + w, t, c), []).append(u)
     rows = [(*k, smallest(v)) for k, v in sorted(got.items())]
-    Path(out).write_text(json.dumps(dict(tables=folder, margin=margin, queries=queries, cpu_s=round(cpu), seconds=round(time.time() - t0), source=source(), dests=list(dests), routes=rows)))
+    missing = [j[2:5] for j in jobs if (j[2], j[3], j[4]) not in done]
+    if missing:
+        raise RuntimeError(f"{len(missing)} tables have no result")
+    tmp = Path(out).with_suffix(f".{os.getpid()}.tmp")
+    tmp.write_text(json.dumps(dict(tables=folder, contents=made["made"]["contents"], margin=margin, bins=len(SPAN), queries=queries, cpu_s=round(cpu), seconds=round(time.time() - t0), source=source(), dests=list(dests), routes=rows)))
+    tmp.replace(out)
     print("ways out by class", [sum(len(r[3]) for r in rows if r[0] == k and r[2] == OUT) for k in range(3 * len(SPAN))],
           "between cells", [sum(len(r[3]) for r in rows if r[0] == k and r[2] != OUT) for k in range(3 * len(SPAN))], "questions", queries, "CPU s", round(cpu))
 

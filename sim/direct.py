@@ -174,7 +174,7 @@ if __name__ == "__main__":
     ap.add_argument("--out", type=Path, required=True)
     a = ap.parse_args()
     t0, objs = time.process_time(), inventory(a.inventory, 20)
-    M = Directed([json.loads(x) for x in open(a.routes)])
+    M = Directed([r for r in map(json.loads, open(a.routes)) if isinstance(r, list)])            # the first line of newer files says what they were made from
     cells, kinds = [CELLS.index(tuple(c)) for c in json.load(open(a.layout))["layout"]], [kind(o) for o in objs]
     wanted, got = [a.who == "all" or o["shape"] == "box" for o in objs], []
     for seed in range(a.seeds):

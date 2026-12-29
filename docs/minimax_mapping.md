@@ -4,7 +4,7 @@ How the arrangement search asks "can this item move while those cells are occupi
 
 ## Definition
 
-**Hand pose.** The hand stays level. A pose is a yaw `ψ` (16 values, 22.5° apart), a grasp height `g` (middle or near the top) and a position `(x, y)` on a 7.5 mm grid (60 × 95 nodes, cell centres are nodes). Carrying height is grasp height plus the lift.
+**Hand pose.** The hand stays level. A pose is a yaw `ψ` (16 values, 22.5° apart), a grasp height `g` (middle or near the top) and a position `(x, y)` on a 7.5 mm grid (68 × 95 nodes, cell centres are nodes; an earlier version of this page said 60 × 95, all stored tables have 68). Carrying height is grasp height plus the lift.
 
 **Arm configuration.** A pose fixes six numbers and the arm has seven joints. Joint 7 is stepped by 5° (72 values). The other six then have at most eight closed-form solutions (elbow, shoulder, wrist signs). A **node** is `(x, y, q7, branch)` for one `(ψ, g)`. It is kept if it is inside the joint limits and clear of the shelf and of the arm itself (meshes, distance queries of the simulator).
 

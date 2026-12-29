@@ -37,6 +37,11 @@ def library():
     return L
 
 
+def two(moves):
+    if moves not in (0, 1, 2):
+        raise ValueError(f"native/moves.cc plans at most two relocations, not {moves}: use sim.bound")
+
+
 class Moves:
     def __init__(self, routes):
         """routes: (cell, new cell or 36 for out, [bit sets that must be empty]) as written by sim.routes."""
@@ -48,6 +53,7 @@ class Moves:
 
     def least(self, t, s, moves):
         """Fewest relocations (up to `moves`) before the item at t can leave with the cells in s occupied, or None."""
+        two(moves)
         r = self.L.least(self.m, t, C.c_uint64(s), moves, C.byref(C.c_uint64()))
         return None if r < 0 else r
 
@@ -60,6 +66,7 @@ class Moves:
         return sorted(range(36), key=lambda k: -need[k])
 
     def search(self, moves, items, load=True, threads=8, keep=1000, seconds=3600, depth=3, skip=None, order=None):
+        two(moves)
         if keep < 1:
             raise ValueError("keep at least one layout")
         order = np.array(self.order() if order is None else order, np.int32)

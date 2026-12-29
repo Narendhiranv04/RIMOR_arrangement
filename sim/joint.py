@@ -19,9 +19,21 @@ from pathlib import Path
 import numpy as np
 
 from .bound import Bound, P, cells_of, smallest
-from .mixed import CELLS, HERE, SHORT, SPAN, compiled, kind
+from .mixed import CELLS, HERE, SHORT, SPAN, compiled, kind, supported
 
 FULL, ANY, NK = (1 << 36) - 1, 90, 15
+
+
+def build():
+    """The code that decides what a stored result says."""
+    return hashlib.sha256(b"".join((HERE / f).read_bytes() for f in ("bound.py", "joint.py", "native/bound.cc", "native/mixed.cc", "native/joint.cc"))).hexdigest()[:16]
+
+
+def whole(file, data):
+    """Complete or not at all."""
+    tmp = Path(f"{file}.{os.getpid()}.tmp")
+    tmp.write_text(json.dumps(data))
+    tmp.replace(file)
 
 
 def load(file):
@@ -82,16 +94,19 @@ class Joint:
 
     def keep(self, file):
         """Store the cell sets with the hash of the lists they came from, or take them back."""
-        sha = hashlib.sha256(json.dumps(self.env).encode()).hexdigest()[:16]
+        sha, code = hashlib.sha256(json.dumps(self.env).encode()).hexdigest()[:16], build()
         if Path(file).exists():
             old = json.loads(Path(file).read_text())
             if old["ways"] != sha:
                 raise ValueError(f"{file} belongs to other route lists")
+            if old.get("code", code) != code:
+                raise ValueError(f"{file} was made with other code")
             self.sets.update({tuple(map(int, k.split(","))): r for k, r in old["sets"].items()})
-        Path(file).write_text(json.dumps(dict(ways=sha, sets={"%d,%d" % k: r for k, r in self.sets.items()})))
+        whole(file, dict(ways=sha, code=code, sets={"%d,%d" % k: r for k, r in self.sets.items()}))
 
     def climb(self, kinds, cells, k, evals, seed, free=1, enough=False, seconds=3600, hot=3.0, cold=0.15):
         """(cells in the order of the items, (not unloaded, over k, total), layouts scored). Items of one class are interchangeable."""
+        supported(k)
         at = np.full(36, -1, np.int32)
         at[list(cells)] = kinds
         used, score = C.c_int64(), (C.c_int * 3)()
@@ -114,6 +129,7 @@ class Joint:
 
     def least(self, kinds, cells, k):
         """(fewest relocations by cell, items that cannot be unloaded, an unloading order)."""
+        supported(k)
         at, need, order, tests = np.full(36, -1, np.int32), np.zeros(36, np.int32), np.zeros(36, np.int32), C.c_int64()
         at[list(cells)] = kinds
         stuck = self.L.mixed_all(self.m, P(at, C.c_int), k, P(need, C.c_int), P(order, C.c_int), C.byref(tests))
@@ -121,6 +137,7 @@ class Joint:
 
     def assign(self, kinds, sets, k, threads=3, seconds=3600, stop=True):
         """Which of the cell sets can hold these items within k. Returns (verdicts, a layout or None, counts)."""
+        supported(k)
         S, count = np.array(sets, np.uint64), np.bincount(kinds, minlength=NK).astype(np.int32)
         v, at, stats = np.full(len(S), -1, np.int8), np.full(36, -1, np.int32), np.zeros(5, np.int64)
         t0 = time.process_time()
@@ -146,7 +163,7 @@ class Joint:
         return ("none" if whole else "open"), None, dict(how, by="assignment")
 
 
-def solve(J, kinds, evals=60_000, seeds=3, top=5, threads=3, seconds=1800, log=print):
+def solve(J, kinds, evals=60_000, seeds=3, top=4, threads=3, seconds=1800, log=print):
     """[lower, upper] on K for these items, with the layout behind the upper value."""
     n, best, rows = len(kinds), None, []
     k = top
@@ -230,20 +247,23 @@ if __name__ == "__main__":
     if a.sets:
         J.keep(a.sets)
     if a.stairs is not None:                                                   # a repeated command goes on after the last inventory that is complete
+        made = dict(routes=hashlib.sha256(Path(a.routes).read_bytes()).hexdigest()[:16], code=build(), bins=len(SPAN), moves=a.stairs, own=a.own, seconds=a.seconds)
         out = json.loads(Path(a.out).read_text()) if Path(a.out).exists() else []
+        if any(r.get("made") != made for r in out):
+            raise SystemExit(f"{a.out} was made from other lists, code or settings, or does not say from which: use another --out")
         for name in a.inventory.split(","):
             if any(r["inventory"] == name for r in out):
                 continue
             if a.own:
                 J = Joint(only(rows, set(kinds_of(name, 25))))
-            out.append(dict(inventory=name, stairs=stairs(J, kinds_of(name, 25), a.stairs, threads=a.threads, seconds=a.seconds)))
-            Path(a.out).write_text(json.dumps(out))
+            out.append(dict(inventory=name, made=made, classes=kinds_of(name, 25), stairs=stairs(J, kinds_of(name, 25), a.stairs, threads=a.threads, seconds=a.seconds)))
+            whole(a.out, out)
             if a.sets:
                 J.keep(a.sets)
         raise SystemExit
     for n in a.items:
         out.append(dict(solve(J, kinds_of(a.inventory, n), threads=a.threads, seconds=a.seconds), inventory=a.inventory))
-        Path(a.out).write_text(json.dumps(out))
+        whole(a.out, out)
         if a.sets:
             J.keep(a.sets)
         print({k: v for k, v in out[-1].items() if k != "steps"}, flush=True)

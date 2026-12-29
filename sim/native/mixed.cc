@@ -16,6 +16,8 @@ static const int KINDS = 108;                          // 6 item classes, and th
 struct Model { std::vector<B> way[KINDS][N][N + 1]; };    // [item class = 3 * height + width (+ 6 * restriction)][from][to, or 36 for out]
 struct State { B o; int8_t at[N]; };                  // item class by cell, -1 for empty
 struct Step { int8_t from, to; };
+static const int KMAX = 7;                             // plans are kept in buffers of 8 moves; every entry point refuses more
+static inline bool usable(int k) { return k >= 0 && k <= KMAX; }
 
 static inline State moved(const State& s, int a, int b) {
   State r = s; int k = s.at[a];
@@ -76,6 +78,7 @@ int mixed_open(Model* m, const int* at, int a, int b) { State s = state(at); ret
 
 // Fewest relocations up to k for the item at t, or -1. plan: (from, to) pairs. The answer is the least because k grows.
 int mixed_least(Model* m, const int* at, int t, int k, int* plan, int64_t* tests) {
+  if (!usable(k)) return -2;
   State s = state(at); Step p[8] = {};
   for (int i = 0; i <= k; i++) if (within(*m, s, t, i, p, *tests)) {
     for (int j = 0; j < i; j++) { plan[2 * j] = p[j].from; plan[2 * j + 1] = p[j].to; }
@@ -87,6 +90,7 @@ int mixed_least(Model* m, const int* at, int t, int k, int* plan, int64_t* tests
 // need[c] = fewest relocations for the item at c, k + 1 if more than k, -1 if empty. order gets an unloading order.
 // Returns the number of items that cannot be unloaded.
 int mixed_all(Model* m, const int* at, int k, int* need, int* order, int64_t* tests) {
+  if (!usable(k)) return -2;
   State s = state(at); Step p[8];
   for (int c = 0; c < N; c++) { need[c] = -1; if (at[c] >= 0) { int i = 0; while (i <= k && !within(*m, s, c, i, p, *tests)) i++; need[c] = i; } }
   int n = 0;
