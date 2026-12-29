@@ -43,6 +43,7 @@ def turned(o, R, az):
 
 class Bench:
     mixed = False                                               # the tables are for the reference cylinder only; see sim.mixed
+    clean = False                                               # True: the open hand must also stay 1 mm clear of the item it comes for, all the way in
     toward = {}                                                 # item -> azimuths (deg) from which the hand may come, best first; see sim.direct
 
     def __init__(self, folder, margin, moves, placed=None, inventory="nominal", limit=None):
@@ -51,7 +52,7 @@ class Bench:
         self.limit, self.t0 = limit or float("inf"), 0
         self.judge = Judge(folder, margin, moves, joined=True)
         self.R = self.judge.R
-        self.margin = max(0.005, margin - 0.002)                # between nodes; never below the source's 5 mm
+        self.margin = max(self.arm.s.TS.OBJECT_MARGIN, margin - 0.002)      # between nodes; never below the source's 5 mm, or what CLEARANCES says
         self.exit, self.mix = 0.03, None                        # how far (m) the item's centre goes out before the final swing, or several, first one that works; an rng for other plans
         self.full, self.creep, self.counts = None, 0.0, None    # a captured state to start from; expected slide (m) of the item in the hand; relocation counts to try
         self.grip = 1.0                                         # where the hand closes: 1 at the item, 0 at the centre of its cell
@@ -127,7 +128,13 @@ class Bench:
                 return True
             if carried is not None:
                 return bool(s._hits(x, self.margin))
-            return bool(s._base_hits(x, self.margin, home is not None and np.linalg.norm(p - home) > 0.14))
+            near = home is not None and np.linalg.norm(p - home) <= 0.14        # the planner leaves the item it comes for out of its check there
+            if s._base_hits(x, self.margin, home is not None and not near):
+                return True
+            if not (self.clean and near):
+                return False
+            m, d, item = e.model, e.ik_data, int(e._obj_geoms[e.obj_id(name)][0])   # d holds x
+            return any(mujoco.mj_geomDistance(m, d, int(g), item, 0.002, None) < 0.001 for g in e._robot_geoms)
 
         def go(p0, f0, p1, f1, prev, depth=0):
             x = near(p1, f1, prev)

@@ -164,7 +164,8 @@ def staircase(M, k, threads=3, seconds=3600, top=30, keep=100_000, log=print):
         rows.append(dict(r, items=n))
         log(k, "relocations,", n, "items:", {x: r[x] for x in ("status", "found", "nodes", "cpu_s")}, flush=True)
         if r["status"] != "none":
-            return rows
+            break
+    return rows
 
 
 if __name__ == "__main__":

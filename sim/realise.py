@@ -96,6 +96,9 @@ def main():
     ap.add_argument("--again", type=int, default=3, help="new plans for a request whose stored path fails when it is executed a second time")
     ap.add_argument("--orders", type=int, default=4, help="mixed items: assignments searched per cell set")
     ap.add_argument("--most", type=int, default=200, help="mixed items: cell sets drawn")
+    ap.add_argument("--exit", type=float, nargs="+", default=[0.03], help="how far (m) the item's centre goes out before the final swing: the first of these that works")
+    ap.add_argument("--clean", action="store_true", help="the open hand must not touch the item it comes for either")
+    ap.add_argument("--skip", nargs="+", default=[], metavar="R,C", help="leave out layouts that use these cells")
     ap.add_argument("--out", type=Path, required=True)
     a = ap.parse_args()
     os.nice(15)
@@ -128,15 +131,18 @@ def main():
         P = Plans(rows)
         judge = lambda cells: J.least(kinds, cells, K)[0]
         unload = lambda cells: J.least(kinds, cells, K)[2]
-    todo.sort()
+    drop = {CELLS.index(tuple(map(int, c.split(",")))) for c in a.skip}
+    todo = sorted(x for x in todo if not drop & set(x[2]))
     todo = list({tuple(x[2]): x for x in todo}.values())
     print(len(todo), "arrangements within", K, "for", n, "items; relocations in total", todo[0][0], "to", todo[-1][0], flush=True)
     old = [json.loads(x) for x in (a.out / "layouts.jsonl").read_text().splitlines()] if (a.out / "layouts.jsonl").exists() else []
     seen = {tuple(map(tuple, x["layout"])) for x in old}                       # a repeated command goes on with the layouts that were not tried
     log, t0, passed, tried, done = (a.out / "attempts.jsonl").open("a"), time.process_time(), 0, 0, None
     tried = len(old)
+    witness.Bench.clean = a.clean
     if same:
         witness.init(a.tables, a.margin, K, None, "nominal", a.limit)
+        witness.B.exit = a.exit
     for total, _, cells in todo:
         if tried >= a.layouts or time.process_time() - t0 > a.budget:
             break
@@ -156,6 +162,7 @@ def main():
         if not same:
             from .mixed import bench
             witness.B = bench(a.tables, a.routes, a.margin, a.inventory, a.limit, xy)
+            witness.B.exit = a.exit
         tag, order, bad = f"L{tried:03d}/", unload(cells), None
         tried += 1
         jobs = [(f"{tag}r{CELLS[c][0]}c{CELLS[c][1]}", xy, CELLS[c], K, None) for c in hard] + [(f"{tag}unload{m:02d}", xy, None, m, [CELLS[c] for c in order]) for m in range(n)]
