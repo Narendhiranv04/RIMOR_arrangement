@@ -44,6 +44,10 @@ class Cover:
         a = [np.ascontiguousarray(x, t) for x, t in ((first, np.int32), (step, np.uint8), (mask, np.uint64), (place, np.uint64), (goal, np.uint8), (at, np.int32))]
         self.L.cover_table(self.m, nx, ny, nf, P(a[0], C.c_int32), P(a[1], C.c_uint8), P(a[2], U), P(a[3], U), P(a[4], C.c_uint8), P(a[5], C.c_int32))
 
+    def spot(self, cells):
+        """For the last table: cells whose item stops a start exactly at each cell centre."""
+        self.L.cover_spot(self.m, P(np.ascontiguousarray(cells, np.uint64), U))
+
     def ways(self, routes):
         """Answer from complete lists (sim.routes) instead of tables."""
         for a, b, us in routes:

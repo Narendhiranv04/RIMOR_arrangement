@@ -20,6 +20,7 @@ import argparse
 import gzip
 import hashlib
 import json
+import re
 import sys
 
 OUT = 36
@@ -140,7 +141,10 @@ def check_tree(tree, conflicts, n, cells=36):
 
 
 def digest(p):
-    return hashlib.sha256(json.dumps([p[k] for k in ("items", "moves", "blocks", "conflicts", "tree")] + ["removal"] * bool(p.get("removal"))).encode()).hexdigest()[:16]
+    """With "removal" the text of the rule counts as well. In older files it does not: there only sim.recheck compares it with what it is told."""
+    if p.get("removal"):
+        return hashlib.sha256(json.dumps([p[k] for k in ("items", "moves", "blocks", "conflicts", "tree")] + ["removal", p.get("rule"), p.get("model")]).encode()).hexdigest()[:16]
+    return hashlib.sha256(json.dumps([p[k] for k in ("items", "moves", "blocks", "conflicts", "tree")]).encode()).hexdigest()[:16]
 
 
 def check(p, routes=None):
@@ -160,6 +164,13 @@ def check(p, routes=None):
         if not fails(t, S, p["moves"]):
             raise Rejected(f"conflict {i} does not follow from the blocks")
     return dict(items=p["items"], moves=p["moves"], nodes=nodes, conflicts_used=len(used), blocks=len(p["blocks"]), blocks_checked=routes is not None)
+
+
+def claims(rule):
+    """The conditions that a proof speaks about, from its text."""
+    get = lambda word, other=None, kind=float: (lambda m: kind(m[1]) if m else other)(re.search(word, rule))
+    return dict(margin=get(r"([\d.]+) mm to items"), clear=get(r"([\d.]+) mm to the shelf"), hand=get(r"hand: (\w+)", "planner", str), turn="turning outside" in rule, skip=get(r"left out: (\d+)", 0, int),
+                gap=get(r"open ([\d.]+) mm"), off=get(r"up to ([\d.]+) mm off", 0.0))
 
 
 def read(file):

@@ -65,10 +65,12 @@ def cloud(pieces, off=3e-4, more=60):
 
 
 class Fine:
-    def __init__(self, B, step, nf, margin, folder=None, extra=0, only=None, sure=True, shift=(0, 0, 0), item=1.0, arm=1.0, depth=0, clear=0.003):
+    def __init__(self, B, step, nf, margin, folder=None, extra=0, only=None, sure=True, shift=(0, 0, 0), item=1.0, arm=1.0, depth=0, clear=0.003, skip=0, ball=0.0):
         """B: sim.boxes.bodies(). sure=False: no slack, box centres only; for finding motions, not for proofs. folder: keeps the tables of the arm's space.
         shift: another shelf: moved by (dx, dz) as seen from the robot, dx <= 0 (nearer), and its ceiling lower by the third number. Cells move along.
         depth: boxes on a way that nothing blocks are halved up to this often before the way is believed. What was found out is kept by keep().
+        skip: conditions to leave out (native/fine.cc, SKIP): "no" is then weaker, and still holds for the real arm. One value for all tables of a process.
+        ball: a way to the front may start anywhere within this distance (m) of the cell centre. With items up to d off their cells, use ball = d and margin - d (docs/removal.md).
         One value of the hand (sim.boxes.bodies) and of clear for all tables of a process.
         margin, clear: least distance to other items and to the shelf (m).
         item, arm: experiments only. Shares of the box size that are allowed for around items and for the arm; below 1 nothing is proved.
@@ -77,6 +79,9 @@ class Fine:
         self.L = library()
         self.L.fine_scale(D(arm))
         self.L.fine_clear(D(clear))
+        self.L.fine_skip(int(skip))
+        self.L.fine_ball(D(ball))
+        self.skip, self.ball = skip, ball
         assert dx <= 0, "native/fine.cc has the back wall of the original shelf: too strict for one that is farther away"
         walls = WALLS.copy()
         empty = B.get("hand") == "empty"
@@ -120,7 +125,7 @@ class Fine:
                         R6 = R7 @ rz(np.pi - 2 * np.pi * n / nf) @ RXP
                         mark(n, hull2((v @ R6.T + p7 + R6 @ [-A6, -D6, 0])[:, :2]), limit - flat - turn(r))
             pts = [B["cloud"][x] for x in ("hand", "6", "3", "4", "5")]
-            key = hashlib.sha256(b"".join(np.ascontiguousarray(x).tobytes() for x in (*pts, R7, p7, walls, X + dx, Y)) + f"{'empty ' if empty else str()}{nf} {extra}{arm if arm < 1 else str()}{f' {clear}' if clear != 0.003 else str()}".encode() + BOUNDS.encode()).hexdigest()[:16]
+            key = hashlib.sha256(b"".join(np.ascontiguousarray(x).tobytes() for x in (*pts, R7, p7, walls, X + dx, Y)) + f"{'empty ' if empty else str()}{nf} {extra}{arm if arm < 1 else str()}{f' {clear}' if clear != 0.003 else str()}{f' skip {skip & 6}' if skip & 6 else str()}".encode() + BOUNDS.encode()).hexdigest()[:16]
             f = folder and Path(folder) / f"o{k:02d}-{key}.npy"
             if f and f.exists():
                 o = np.load(f)
@@ -159,11 +164,16 @@ class Fine:
                 c = self.found(k, key, depth, margin)
                 if c.exists():
                     z = np.load(c)
+                    if "made" in z.files and str(z["made"]) != self.name(k, key, depth, margin):      # files from before 31 December 2026 do not say it
+                        raise ValueError(f"{c} was made for {z['made']}")
                     self.L.fine_set_open(self.f, len(self.made) - 1, P(np.ascontiguousarray(z["open"]), U))
                     self.L.fine_learn(self.f, len(self.made) - 1, C.c_int64(len(z["box"])), P(z["box"], C.c_int64), P(z["cells"], U), P(z["kind"], C.c_uint8))
 
     def found(self, k, key, depth, margin):
-        return Path(self.folder) / f"c{k:02d}-{key}-{depth}-{margin * 1e3:g}.npz"
+        return Path(self.folder) / f"{self.name(k, key, depth, margin)}.npz"
+
+    def name(self, k, key, depth, margin):
+        return f"c{k:02d}-{key}-{depth}-{margin * 1e3:g}{f'-s{self.skip}' if self.skip else ''}{f'-b{self.ball * 1e3:g}' if self.ball else ''}"
 
     def results(self, t):
         """What was found out about single boxes of a table: open boxes, and rows (box, cells, kind), kind 0: shut while the cells are occupied, 1: open while empty, 100 + d: undecided after d halvings."""
@@ -179,7 +189,7 @@ class Fine:
         for t, (k, key, _) in enumerate(self.made):
             c = self.found(k, key, self.depth, self.margin)
             tmp = c.with_suffix(f".{os.getpid()}.tmp.npz")
-            np.savez_compressed(tmp, **self.results(t))
+            np.savez_compressed(tmp, made=self.name(k, key, self.depth, self.margin), **self.results(t))
             tmp.replace(c)
 
     def looked(self):

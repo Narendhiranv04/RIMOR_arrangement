@@ -13,7 +13,7 @@ import time
 from pathlib import Path
 
 from . import boxes
-from .cover import cells_of, decide, write_proof
+from .cover import Cover, cells_of, decide, write_proof
 from .fine import Fine, Layers
 from .moved import cover
 from .proof import check, read
@@ -28,8 +28,12 @@ def main():
     ap.add_argument("--turn", action="store_true", help="a relocated item may also be taken out, turned outside and put back")
     ap.add_argument("--hand", choices=boxes.WIDTH, default="planner", help="sim.boxes.bodies. empty: only the hand's way to an item and away from it counts; the item may be carried in any way")
     ap.add_argument("--removal", action="store_true", help="a relocated item disappears once the hand can get to it (docs/removal.md): a limit for every carry and every place it may go to. Implies --hand empty")
+    ap.add_argument("--skip", type=int, default=0, help="leave conditions of the arm out (sim.fine): 1 links 3-5 against items, 2 against the shelf, 4 no arm above link 6; sums allowed")
+    ap.add_argument("--gap", type=float, help="opening of the empty hand on each side in mm, in place of 6")
+    ap.add_argument("--off", type=float, default=0, help="only with --removal: every item may stand up to this many mm off its cell centre, in any direction")
     ap.add_argument("--learn", nargs="*", default=[], help=".pkl files of the same boxes: their blocks for the way to the front are taken over")
-    ap.add_argument("--grid", required=True, help="folder of sim.moved with the same clearances")
+    ap.add_argument("--grid", help="folder of sim.moved with the same clearances; none: every question goes to the boxes")
+    ap.add_argument("--grid-margin", type=float, help="if the grid was made for wider clearances: its distance to items. Its ways are ways for smaller clearances too")
     ap.add_argument("--folder", default="boxes", help="stored box tables")
     ap.add_argument("--level", type=float, nargs=3, default=(3.75, 128, 2), metavar=("MM", "STEPS", "EXTRA"))
     ap.add_argument("--depth", type=int, default=6, help="how often a box may be halved")
@@ -39,15 +43,17 @@ def main():
     a = ap.parse_args()
     if a.removal:
         a.hand = "empty"
+    assert not a.off or a.removal
     mm, steps, extra = a.level
-    fine = Fine(boxes.bodies(a.hand), mm / 1000, int(steps), a.margin, a.folder, int(extra), clear=a.clear, depth=a.depth)
+    fine = Fine(boxes.bodies(a.hand, a.gap and a.gap / 1000), mm / 1000, int(steps), a.margin - a.off / 1000, a.folder, int(extra), clear=a.clear, depth=a.depth, skip=a.skip, ball=a.off / 1000)
     layers = Layers([fine], front=a.turn or a.hand == "empty")
-    M = cover(a.grid, a.margin)
+    assert a.grid_margin is None or a.grid_margin >= a.margin
+    M = cover(a.grid, a.margin if a.grid_margin is None else a.grid_margin) if a.grid else Cover()
     M.outer(layers)
     M.gone(a.removal)
     conflicts, last = {}, [time.time()]
     Path(a.out).parent.mkdir(parents=True, exist_ok=True)
-    rule = f"{1000 * a.margin:g} mm to items, {1000 * a.clear:g} mm to the shelf, {'relocated items disappear' if a.removal else 'item carried in any way' if a.hand == 'empty' else 'turning outside allowed' if a.turn else 'inside only'}, hand: {a.hand}, continuous motion, boxes {mm:g} mm, {int(steps)} steps, up to {a.depth} halvings"
+    rule = f"{1000 * a.margin:g} mm to items, {1000 * a.clear:g} mm to the shelf, {'relocated items disappear' if a.removal else 'item carried in any way' if a.hand == 'empty' else 'turning outside allowed' if a.turn else 'inside only'}, hand: {a.hand}, continuous motion, boxes {mm:g} mm, {int(steps)} steps, up to {a.depth} halvings{f', left out: {a.skip}' if a.skip else ''}{f', open {a.gap:g} mm' if a.gap else ''}{f', items up to {a.off:g} mm off' if a.off else ''}"
 
     for f in a.learn:
         with open(f, "rb") as g:

@@ -69,6 +69,7 @@ static double hull(const double* X, const double* Y, int n, double low, double h
   }
   return hypot(vx, vy);
 }
+static double BALL = 0;                                  // a way may start anywhere within this distance of a cell centre (m); 0: exactly there. For items that stand off their cells
 struct Cut { int step; B cells; };
 // A part of a box, for each of the arm's (at most 4) postures: cells whose item is too close everywhere in the part, and cells whose item is too close at its
 // centre. ~0: the posture is out whatever stands there, and the centre itself is out. may: cells whose item can matter in the part at all. clear: the shelf cannot stop
@@ -125,6 +126,8 @@ void fine_mark(Fine* f, int yaw, int step, const double* q, int n, double limit)
 // ---- where the arm can be at all
 static const double SZ = 0.387, D3 = 0.293, A3 = 0.0525, A4 = 0.0775, D5 = 0.3425, A6 = 0.076, D6 = 0.097, NUM = 5e-5;
 static double CLEAR = 0.003;                              // least distance to the shelf, one value for the whole process
+static int SKIP = 0;                                      // conditions left out, for finding out what each is worth; leaving out only adds motions. 1: links 3 to 5 against items,
+                                                          // 2: links 3 to 5 against the shelf, 4: the whole arm above link 6, with reach and all joint limits
 static bool EMPTY = false;                                // the hand moves without an item (sim.boxes.bodies), also one value
 // Joint limits of the planner (rad). FULL: joints 1, 3, 5 and 7 turn almost all the way round.
 static const double HI2 = 2.0945, COS2 = cos(HI2), LO4 = -0.1921, HI4 = 3.1001, LO6 = -1.6931, HI6 = 3.1001, FULL = 3.1001;      // rounded outwards
@@ -237,7 +240,7 @@ struct Place {
   // 1: every configuration with hand position within (hx, hy) of (x, y) and joint 7 within hq of q is certainly invalid. 2: some solution has room to spare
   // everywhere, so there is no point in looking closer. 0: undecided. Only 1 is a claim; 0 and 2 both leave the box open.
   int dead(double x, double y, double q, double hx, double hy, double hq) {
-    tests++; room = bare = 1; free = common = 0; const bool links = !(clear & 2); Hit base_;
+    tests++; room = bare = 1; free = common = 0; const bool links = !(clear & 2) && !(SKIP & 2); Hit base_;
     const double flat = hypot(hx, hy) + NUM; const V o = R7.p + V{x, y, 0};
     F G = R7; G.p = o;
     if (!EMPTY) {                                          // the carried item
@@ -245,7 +248,7 @@ struct Place {
     if (x + 0.018 > 0.685 - CLEAR || (x + 0.018 > 0.155 && fabs(y) > 0.365 - 0.018)) bare = -1;
     if (x + 0.018 > 0.685 - CLEAR + flat || (x + 0.018 > 0.155 + flat && fabs(y) > 0.365 - 0.018 + flat)) return true;
     }
-    if (fabs(remainder(q, 2 * M_PI)) - hq > FULL) return true;                // joint 7
+    if (!(SKIP & 4) && fabs(remainder(q, 2 * M_PI)) - hq > FULL) return true;                // joint 7
     if (!(clear & 1) && shut(c[0], G, flat)) return true;
     // frame 6: R7 Rz(-q) RxP
     double cq = cos(q), sq = sin(q); V a = cq * R7.x - sq * R7.y, b = sq * R7.x + cq * R7.y;             // R7 * Rz(-q): columns
@@ -258,6 +261,7 @@ struct Place {
       meet(w[i].q, w[i].far, x, y, flat + 2 * w[i].spin * sin(std::min(hq + off, 3.0) / 2), base_);
       common = base_.sure; if (room >= 0) clear |= 1; clear |= 2;
     }
+    if (SKIP & 4) { if (items) { put(base_.sure, bare >= 0 ? base_.here : ~0ull); return 1; } return room >= 0 ? 2 : 0; }      // hand and wrist alone
     const double outer = room, outer0 = bare; const double dW = flat + turn * A6; V Wr = S.p, u = Wr - V{0, 0, SZ}; double D = norm(u); u = (1 / D) * u;
     const double lo = D - dW, hi = D + dW; if (lo < 0.05) return false;
     const double K = A3 * A3 + D3 * D3 + A4 * A4 + D5 * D5, P = 2 * (A3 * A4 - D3 * D5), Q = 2 * (A3 * D5 + D3 * A4), H = hypot(P, Q), base = atan2(Q, P);
@@ -317,7 +321,7 @@ struct Place {
          
           if (!legal && out4(q6, r4 + w5 + 1e-6, LO6, HI6)) return true;      // joint 6: both axes that span it are known up to r4 and w5
           if (links && shut(c[4], R5, tip + 1e-6, 0, {0, 0, 0}, 0, r4, r4 + w5)) return true;
-          if (items) { const B m = look & ~base_.sure; meet(c[5], R3, f, 1e-6, r3, sh, 0, 0, m, h); meet(c[6], R4, f, tip + 1e-6, r4, Wr, 0, 0, m, h); meet(c[7], R5, f, tip + 1e-6, 0, {0, 0, 0}, r4, r4 + w5, m, h); }
+          if (items && !(SKIP & 1)) { const B m = look & ~base_.sure; meet(c[5], R3, f, 1e-6, r3, sh, 0, 0, m, h); meet(c[6], R4, f, tip + 1e-6, r4, Wr, 0, 0, m, h); meet(c[7], R5, f, tip + 1e-6, 0, {0, 0, 0}, r4, r4 + w5, m, h); }
           return false;
         };
         if (slices == 1) {
@@ -370,6 +374,8 @@ struct Place {
 static double SCALE = 1;                                // below 1 the boxes no longer cover the space: for finding out what accuracy matters, not for proofs
 extern "C" void fine_clear(double d) { CLEAR = d; }
 extern "C" void fine_empty(int on) { EMPTY = on; }
+extern "C" void fine_ball(double r) { BALL = r; }
+extern "C" void fine_skip(int bits) { SKIP = bits; }
 extern "C" void fine_limits(double* o) { const double v[6] = {HI2, LO4, HI4, LO6, HI6, FULL}; memcpy(o, v, sizeof v); }
 extern "C" void fine_scale(double s) { SCALE = s; }
 extern "C" {
@@ -450,8 +456,17 @@ static bool flood(Fine& f, int t, int a, int b, B O, B* met = nullptr, bool trac
   // A way starts and ends with the item exactly at a cell centre, not just somewhere in the box around it.
   auto exact = [&](int c, B* r) { for (auto& x : T.at[c]) if (!(x.cells & ~O) && r[x.step / 64] >> x.step % 64 & 1) { r[x.step / 64] &= ~(1ull << x.step % 64); hit |= x.cells; } };
   std::vector<B> g(W), d(W), end(W, ~0ull);
+  if (BALL <= 0) {
   B* r = open(s); B any = 0; memcpy(g.data(), r, W * sizeof(B)); exact(a, g.data()); if (z >= 0) exact(b, end.data()); for (int w = 0; w < W; w++) any |= f.got[(size_t)s * W + w] = g[w];
   if (any) { f.todo.push_back(s); f.in[s] |= 1; if (track) note(s, -1, g.data()); }
+  } else {                                                // from anywhere in the disc: every box that touches it
+    if (z >= 0) abort();
+    const int m = (int)(BALL / f.h + 1.5), i0 = s / f.ny, j0 = s % f.ny; auto off = [&](int k) { return std::max(0.0, abs(k) * f.h - f.h / 2); };
+    for (int i = std::max(0, i0 - m); i <= std::min(f.nx - 1, i0 + m); i++) for (int j = std::max(0, j0 - m); j <= std::min(f.ny - 1, j0 + m); j++) if (hypot(off(i - i0), off(j - j0)) <= BALL + 1e-9) {
+      const int p = i * f.ny + j; B* r = open(p); B any = 0; for (int w = 0; w < W; w++) any |= f.got[(size_t)p * W + w] = r[w];
+      if (any) { f.todo.push_back(p); f.in[p] |= 1; if (track) note(p, -1, r); }
+    }
+  }
   for (size_t h = 0; h < f.todo.size() && !won; h++) {
     int p = f.todo[h]; f.in[p] &= ~1;
     if (z < 0 && f.goal[p]) { won = true; break; }
@@ -527,7 +542,7 @@ static bool sure(Fine& f, int t, int a, int b, B O, B* met) {
       if (known(T, f.spot(c, s), O, f.depth) || !closer(f, t, p, s, O, f.depth, c)) return;
       all = false; for (int d : {1, f.nf - 1}) for (int u = (s + d) % f.nf; u != s && !known(T, f.spot(c, u), O, f.depth) && closer(f, t, p, u, O, f.depth, c); ) u = (u + d) % f.nf;
     };
-    spot(a, way.back().first, way.back().second); if (z >= 0) spot(b, z, way.front().second);
+    if (BALL <= 0) spot(a, way.back().first, way.back().second); if (z >= 0) spot(b, z, way.front().second);
     if (!all) { f.spent += std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count(); continue; }
     for (;;) {
       for (auto& x : way) if (!known(T, (int64_t)x.first * f.nf + x.second, O, deep) && closer(f, t, x.first, x.second, O, deep)) wall.push_back(x);

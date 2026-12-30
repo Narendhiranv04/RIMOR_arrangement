@@ -18,6 +18,7 @@ static inline int count(B s) { return __builtin_popcountll(s); }
 struct Table {
   int nx, ny, nf; std::vector<int32_t> first; std::vector<uint8_t> step; std::vector<B> mask; std::vector<B> place; std::vector<uint8_t> goal; std::vector<Q> any;
   int at[N];                                             // place of each cell centre
+  B spot[N] = {0};                                       // cells that stop a start exactly at the centre, where a box around it would not say so; bit 63: no start there at all (sim.hand)
 };
 
 struct Model {
@@ -46,6 +47,7 @@ static bool flood(Model& M, const Table& T, int a, int b, B O, B* met) {
     if (!(T.place[p] & O)) for (int k = T.first[p]; k < T.first[p + 1]; k++) if (!(T.mask[k] & O)) f |= (Q)1 << T.step[k];
     return M.free[p] = f;
   };
+  if (T.spot[a] & (O | 1ull << 63)) { if (met) *met |= T.spot[a] & O; return false; }
   int s = T.at[a], z = b < N ? T.at[b] : -1;
   Q f = open(s);
   if (!f) { if (met) { *met |= T.place[s] & O; for (int k = T.first[s]; k < T.first[s + 1]; k++) *met |= T.mask[k] & O; } return false; }
@@ -152,6 +154,7 @@ void cover_table(Model* m, int nx, int ny, int nf, const int32_t* first, const u
   for (int p = 0; p < n; p++) for (int k = first[p]; k < first[p + 1]; k++) t.any[p] |= (Q)1 << step[k];
   m->t.push_back(std::move(t));
 }
+void cover_spot(Model* m, const B* spot) { memcpy(m->t.back().spot, spot, sizeof m->t.back().spot); }
 void cover_ways(Model* m, int a, int b, const B* u, int n) { m->listed = true; for (int i = 0; i < n; i++) m->way[a][b].push_back(u[i] & ~bit(a)); }
 void cover_outer(Model* m, int (*f)(void*, int, int, B, B*), void* with) { m->outer = f; m->with = with; }
 void cover_gone(Model* m, int on) { m->gone = on; }

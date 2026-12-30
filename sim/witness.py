@@ -44,6 +44,7 @@ def turned(o, R, az):
 class Bench:
     mixed = False                                               # the tables are for the reference cylinder only; see sim.mixed
     clean = False                                               # True: the open hand must also stay 1 mm clear of the item it comes for, all the way in
+    outside = ()                                                # distances (m): on the way to the handoff the item should keep this far in front of the shelf; if no way is found, the next, last any way
     toward = {}                                                 # item -> azimuths (deg) from which the hand may come, best first; see sim.direct
 
     def __init__(self, folder, margin, moves, placed=None, inventory="nominal", limit=None):
@@ -287,11 +288,11 @@ class Bench:
                     continue
                 head = [("open", g["open_width"]), ("to_front", start), ("reach", reach), ("close", None)]
                 if goal is None:
-                    found = 0
-                    for seed in range(8):                                       # a few different ways to the handoff
-                        s.carried, e._check_width = held, g["open_width"]
+                    found, wall = 0, (*self.outside, None)
+                    for seed, keep in [(k, m) for m in wall for k in range(8 if m is None else 2)]:      # a few different ways to the handoff
+                        s.carried, e._check_width, s.outside = held, g["open_width"], keep
                         home, _ = s.free(out[-1], s.q_off, seed)
-                        s.carried = None
+                        s.carried = s.outside = None
                         if home is not None:
                             found += 1
                             yield dict(az=g["azimuth_deg"], level=g["grasp_level"], plan=head + [("lift_carry", up + out), ("carry_out", home)])
@@ -329,7 +330,7 @@ class Bench:
                 else:
                     why.append("free move back" if back else "retreat")
             finally:
-                e._check_width, s.carried = None, None
+                e._check_width, s.carried, s.outside = None, None, None
 
     def serve(self, cells, target, moves, tries=6):
         """One request from the stocked state: the relocations in `moves`, then the delivery."""

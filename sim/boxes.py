@@ -17,15 +17,17 @@ NUM = 5e-5                                              # allowance for rounding
 WIDTH = dict(planner=None, closed=2 * R0, empty=2 * R0 + 0.012)                       # opening of the fingers, see bodies()
 
 
-def bodies(hand="planner"):
+def bodies(hand="planner", gap=None):
     """Vertices of the convex pieces of link 6 (in its own frame), link 7 and the hand (in the frame of link 7), from the two models of the planner:
     parts for distances to items, shell for distances to the shelf. hand:
     planner  a carried item, by the planner's rules: fingers 6 mm open on each side of it towards items, fully open towards the shelf, arm below 0.80 m
     closed   a carried item, fingers closed on it, only the shelf's own ceiling at 1.15 m
-    empty    no item: the hand on its way to an item or away from it, fingers 6 mm open on each side, at grasp height and 25 mm above it, the shelf's own ceiling"""
+    empty    no item: the hand on its way to an item or away from it, fingers 6 mm open on each side, at grasp height and 25 mm above it, the shelf's own ceiling
+    gap: another opening on each side (m) in place of the 6 mm; only for the empty hand"""
     import mujoco
     from .arm import Arm
-    A = Arm(width=WIDTH[hand])
+    assert gap is None or hand == "empty"
+    A = Arm(width=WIDTH[hand] if gap is None else 2 * R0 + 2 * gap)
 
     def pieces(m, ids, rel, low=6):
         out = []
@@ -81,6 +83,8 @@ def distance(poly, q):
     best, inside = np.full(len(q), np.inf), np.ones(len(q), bool)
     for a, b in zip(poly, np.roll(poly, -1, 0)):
         e, w = b - a, q - a
+        if e @ e < 1e-18:                               # the same corner twice
+            continue
         t = np.clip(w @ e / (e @ e), 0, 1)
         best = np.minimum(best, ((w - t[:, None] * e) ** 2).sum(1))
         inside &= e[0] * w[:, 1] - e[1] * w[:, 0] >= 0

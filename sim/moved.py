@@ -87,6 +87,19 @@ def drawn(n):
     return tuple(round(float(x), 4) for x in (-0.04 + 0.06 * u[0], -0.04 + 0.08 * u[1], 0.025 * u[2])), round(float(0.004 + 0.003 * u[3]), 4)
 
 
+def build(A, out, margin, count=32):
+    """Tables of all grasps of an arm, kept if they were made for the same clearances."""
+    for k in range(count):
+        f = out / f"t{k:02d}.npz"
+        if f.exists() and np.allclose(np.load(f)["shift"], A.shift) and float(np.load(f)["margin"]) == margin and float(dict(np.load(f)).get("clear", 0.003)) == A.clear:
+            continue
+        s = A.states(k, margin)
+        tmp = f.with_suffix(f".{os.getpid()}.tmp.npz")
+        np.savez(tmp, shift=np.array(A.shift), margin=margin, clear=A.clear, **s)
+        tmp.replace(f)
+        print(k, s["first"][-1], flush=True)
+
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--shift", type=float, nargs=3, default=(0, 0, 0))
@@ -100,13 +113,4 @@ if __name__ == "__main__":
         print("shelf", a.draw, "shift", a.shift, "margin", a.margin, flush=True)
     os.nice(15)
     a.out.mkdir(parents=True, exist_ok=True)
-    A = Moved(tuple(a.shift), a.clear)
-    for k in range(32):
-        f = a.out / f"t{k:02d}.npz"
-        if f.exists() and np.allclose(np.load(f)["shift"], a.shift) and float(np.load(f)["margin"]) == a.margin and float(dict(np.load(f)).get("clear", 0.003)) == a.clear:
-            continue
-        s = A.states(k, a.margin)
-        tmp = f.with_suffix(f".{os.getpid()}.tmp.npz")
-        np.savez(tmp, shift=np.array(a.shift), margin=a.margin, clear=a.clear, **s)
-        tmp.replace(f)
-        print(k, s["first"][-1], flush=True)
+    build(Moved(tuple(a.shift), a.clear), a.out, a.margin)

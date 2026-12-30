@@ -100,5 +100,8 @@ if __name__ == "__main__":
             q = copy.deepcopy(p)
             del q["removal"]
             assert refuses(check, q, kind=Rejected), "the kind of proof is part of the hash"
+            q = copy.deepcopy(p)
+            q["rule"] = "another rule"
+            assert refuses(check, q, kind=Rejected), "the rule is part of the hash"
     assert below, "the relaxation never differed from the real problem: nothing was tested"
     print("PASS %d questions, %d proofs with changed copies; the relaxation needs fewer moves %d times" % (asked, proofs, below))
