@@ -101,6 +101,7 @@ def main():
     ap.add_argument("--most", type=int, default=200, help="mixed items: cell sets drawn")
     ap.add_argument("--exit", type=float, nargs="+", default=[0.03], help="how far (m) the item's centre goes out before the final swing: the first of these that works")
     ap.add_argument("--clean", action="store_true", help="the open hand must not touch the item it comes for either")
+    ap.add_argument("--turn", action="store_true", help="identical items: a relocated item may also be taken out, turned and put back (lists from sim.turned)")
     ap.add_argument("--skip", nargs="+", default=[], metavar="R,C", help="leave out layouts that use these cells")
     ap.add_argument("--out", type=Path, required=True)
     a = ap.parse_args()
@@ -153,6 +154,9 @@ def main():
     witness.Bench.clean = a.clean
     if same:
         witness.init(a.tables, a.margin, K, None, "nominal", a.limit)
+        if a.turn:
+            from .turned import Turning
+            witness.B = Turning(a.tables, a.margin, K, None, "nominal", a.limit)
         witness.B.exit = a.exit
     for total, _, cells in todo:
         if tried >= a.layouts or time.process_time() - t0 > a.budget:

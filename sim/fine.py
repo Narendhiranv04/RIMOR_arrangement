@@ -14,6 +14,7 @@ BOUNDS = "4"                                           # change this when a boun
 P = lambda a, t: a.ctypes.data_as(C.POINTER(t))
 D, U = C.c_double, C.c_uint64
 WALLS = np.array([[FRONT, -0.385, 0.0, 0.705, 0.385, FLOOR], [FRONT, -WIDE, TOP, BACK, WIDE, 1.15], [BACK, -0.385, 0.55, 0.705, 0.385, 1.18]])
+CEILING = [FRONT, -0.385, 1.15, 0.705, 0.385, 1.18]            # the real one. WALLS has the planner's, 0.10 m above the tallest item
 
 
 def library():
@@ -64,11 +65,12 @@ def cloud(pieces, off=3e-4, more=60):
 
 
 class Fine:
-    def __init__(self, B, step, nf, margin, folder=None, extra=0, only=range(32), sure=True, shift=(0, 0, 0), item=1.0, arm=1.0, depth=0, clear=0.003):
+    def __init__(self, B, step, nf, margin, folder=None, extra=0, only=None, sure=True, shift=(0, 0, 0), item=1.0, arm=1.0, depth=0, clear=0.003):
         """B: sim.boxes.bodies(). sure=False: no slack, box centres only; for finding motions, not for proofs. folder: keeps the tables of the arm's space.
         shift: another shelf: moved by (dx, dz) as seen from the robot, dx <= 0 (nearer), and its ceiling lower by the third number. Cells move along.
         depth: boxes on a way that nothing blocks are halved up to this often before the way is believed. What was found out is kept by keep().
-        margin, clear: least distance to other items and to the shelf (m). One value of clear for all tables of a process.
+        One value of the hand (sim.boxes.bodies) and of clear for all tables of a process.
+        margin, clear: least distance to other items and to the shelf (m).
         item, arm: experiments only. Shares of the box size that are allowed for around items and for the arm; below 1 nothing is proved.
         """
         dx, dz, low = shift
@@ -76,7 +78,12 @@ class Fine:
         self.L.fine_scale(D(arm))
         self.L.fine_clear(D(clear))
         assert dx <= 0, "native/fine.cc has the back wall of the original shelf: too strict for one that is farther away"
-        walls = WALLS + np.array([dx, 0, dz, dx, 0, dz])
+        walls = WALLS.copy()
+        empty = B.get("hand") == "empty"
+        self.L.fine_empty(int(empty))
+        if B.get("hand", "planner") != "planner":
+            walls[1] = CEILING
+        walls += np.array([dx, 0, dz, dx, 0, dz])
         walls[1, 2] -= low
         self.step, self.nf, self.margin = step, nf, margin
         lim = np.zeros(6)
@@ -94,7 +101,7 @@ class Fine:
         flat, half, limit, yaws = item * step / 2 ** 0.5 + NUM if sure else 0, np.pi / nf, R0 + margin, {}
         turn = (lambda r: item * 2 * r * np.sin(half / 2)) if sure else (lambda r: 0)
         self.made, self.stats, self.depth, self.folder, shaped = [], [], depth, folder, set()
-        for k in only:
+        for k in range(len(B["grasps"])) if only is None else only:
             g = B["grasps"][k]
             R7 = np.ascontiguousarray(g["R"] @ B["site"][0].T)
             p7 = np.ascontiguousarray(np.array([0, 0, g["z"] + dz]) - R7 @ B["site"][1])
@@ -102,7 +109,8 @@ class Fine:
                 y = yaws[g["az"]] = self.L.fine_yaw(self.f)
                 mark = lambda n, q, lim: self.L.fine_mark(self.f, y, n, P(np.ascontiguousarray(q), D), len(q), D(lim))
                 a = np.arange(24) * np.pi / 12
-                mark(-1, hull2(1e-7 * np.stack([np.cos(a), np.sin(a)], 1)), R0 + limit - flat - 1e-6)          # the carried item, as a point
+                if not empty:
+                    mark(-1, hull2(1e-7 * np.stack([np.cos(a), np.sin(a)], 1)), R0 + limit - flat - 1e-6)          # the carried item, as a point
                 for f, v in B["parts"]:
                     if f > 6:
                         mark(-1, hull2((v @ R7.T + p7)[:, :2]), limit - flat)
@@ -112,7 +120,7 @@ class Fine:
                         R6 = R7 @ rz(np.pi - 2 * np.pi * n / nf) @ RXP
                         mark(n, hull2((v @ R6.T + p7 + R6 @ [-A6, -D6, 0])[:, :2]), limit - flat - turn(r))
             pts = [B["cloud"][x] for x in ("hand", "6", "3", "4", "5")]
-            key = hashlib.sha256(b"".join(np.ascontiguousarray(x).tobytes() for x in (*pts, R7, p7, walls, X + dx, Y)) + f"{nf} {extra}{arm if arm < 1 else str()}{f' {clear}' if clear != 0.003 else str()}".encode() + BOUNDS.encode()).hexdigest()[:16]
+            key = hashlib.sha256(b"".join(np.ascontiguousarray(x).tobytes() for x in (*pts, R7, p7, walls, X + dx, Y)) + f"{'empty ' if empty else str()}{nf} {extra}{arm if arm < 1 else str()}{f' {clear}' if clear != 0.003 else str()}".encode() + BOUNDS.encode()).hexdigest()[:16]
             f = folder and Path(folder) / f"o{k:02d}-{key}.npy"
             if f and f.exists():
                 o = np.load(f)
@@ -136,7 +144,8 @@ class Fine:
                     shaped.add(g["az"])
                     shape = lambda n, q, spin=0: self.L.fine_shape(self.f, y, n, TURNS, P(np.ascontiguousarray(q), D), len(q), D(limit), D(spin))
                     a = np.arange(24) * np.pi / 12
-                    shape(-1, hull2(R0 * np.cos(np.pi / 24) * np.stack([np.cos(a), np.sin(a)], 1)))           # the carried item, a little smaller than it is
+                    if not empty:
+                        shape(-1, hull2(R0 * np.cos(np.pi / 24) * np.stack([np.cos(a), np.sin(a)], 1)))           # the carried item, a little smaller than it is
                     for f_, v in B["parts"]:
                         if f_ > 6:
                             shape(-1, hull2((v @ R7.T + p7)[:, :2]))

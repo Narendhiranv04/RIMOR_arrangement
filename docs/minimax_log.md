@@ -16,3 +16,26 @@
 | Do optimal arrangements work? | One after the other in simulation | 14, 18, 22 cylinders for K = 0, 1, 3; five mixed cases. Not 15, not 21 |
 
 Tried and dropped: K = 5 (too slow), listing all ways between two cells in the weaker model (too many), mirror symmetry (only 47% of ways have a mirror image, because the arm is not symmetric), capacity by nested subproblems (slower than conflicts).
+
+# 29 and 30 December 2026
+
+| Question | Test | Outcome |
+|---|---|---|
+| Can geometry be asked only where the search needs it? | Certified boxes, halved where a way is still open | Yes. Halving all of them would cost about 50 times as much (estimate) |
+| Do the limits hold for continuous motion? | Proof files, plain checker, blocks computed again by other code | Yes at 6 and 5 mm: 16 at K = 0, 19 at K = 1. At 5 and 3 mm for 20 at K = 1, not for 16 and 19 |
+| Why did 19 at K = 1 stay open? | Looked at the one motion the candidate needs | Start and end were allowed 2 mm off the cell centre. Exact ends closed it |
+| Is there an arrangement that turning outside makes possible? | Built the manoeuvre | Yes, 19 at K = 1 works. A free turn lets the item slide 18 mm, a level one 12 mm |
+| Does turning give more at K = 2? | 21 and 22 items, 17 arrangements | Not found |
+| Which failures should become conflicts? | 24 new shelves, frozen test | All failing items: 1.17 times faster than one. Below the 1.2 asked for, so the simpler rule is the default |
+| Are sets of cells reusable over inventories? | 24 new inventories, frozen test | Yes, one or two per K. 0.16 s against 0.43 s |
+| Do mixed arrangements work in simulation? | 12 new inventories | 12 of 12 from exact positions, 228 of 240 requests from the stocked shelf |
+
+A review of this phase then found that the proofs count the fingers as open during the carry.
+
+| Question | Test | Outcome |
+|---|---|---|
+| Does that matter? | Fingers closed on the item, real ceiling | Yes: 17 at K = 0 is then no longer excluded by the carry |
+| Do the limits need the carry at all? | Only the open hand's way in and out counts, at two heights, real ceiling | No: 17 at K = 0 and 20 at K = 1 stay impossible at 5 and 3 mm |
+| Is that proof right? | Blocks computed again by other code | The first one was not: a program error. Found by the recheck, fixed, run again |
+
+Tried and dropped: a proof for K = 2 (about 20 rounds an hour), 5 and 3 mm with 12 halvings for 16 items (exact fits stay open), free turns outside (the hand tips).

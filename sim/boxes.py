@@ -14,12 +14,18 @@ SHOULDER = np.array([0, 0, 0.387])
 NUM = 5e-5                                              # allowance for rounding and for the mesh vertices themselves (m)
 
 
-def bodies():
+WIDTH = dict(planner=None, closed=2 * R0, empty=2 * R0 + 0.012)                       # opening of the fingers, see bodies()
+
+
+def bodies(hand="planner"):
     """Vertices of the convex pieces of link 6 (in its own frame), link 7 and the hand (in the frame of link 7), from the two models of the planner:
-    parts for distances to items (fingers opened), shell for distances to the shelf (fingers as the planner holds them there)."""
+    parts for distances to items, shell for distances to the shelf. hand:
+    planner  a carried item, by the planner's rules: fingers 6 mm open on each side of it towards items, fully open towards the shelf, arm below 0.80 m
+    closed   a carried item, fingers closed on it, only the shelf's own ceiling at 1.15 m
+    empty    no item: the hand on its way to an item or away from it, fingers 6 mm open on each side, at grasp height and 25 mm above it, the shelf's own ceiling"""
     import mujoco
     from .arm import Arm
-    A = Arm()
+    A = Arm(width=WIDTH[hand])
 
     def pieces(m, ids, rel, low=6):
         out = []
@@ -44,12 +50,12 @@ def bodies():
         return out
     seen = {q for a, b, fa, fb, _ in A.pairs for q in ((a, fa, fb), (b, fb, fa))}          # which pieces the planner tests against the shelf at all
     free = {f for g, f in zip(A.gs, A.fr) if not any(x == g and fb == 0 for x, fa, fb in seen)}
-    grasps = [dict(R=np.array(g["R"]), z=float(g["position"][2] + A.s.TS.CARRY_LIFT), az=float(g["azimuth_deg"]), level=str(g["grasp_level"])) for g in A.grasps]
+    grasps = [dict(R=np.array(g["R"]), z=float(g["position"][2] + lift), az=float(g["azimuth_deg"]), level=str(g["grasp_level"])) for lift in ((A.s.TS.CARRY_LIFT, 0) if hand == "empty" else (A.s.TS.CARRY_LIFT,)) for g in A.grasps]
     from .fine import cloud
     shell = pieces(A.e.static_ck.m, A.gs, A.rel[1], 3)
     points = {name: cloud([v for f, v in shell if f in fs]) for name, fs in (("hand", (7, 8)), ("6", (6,)), ("3", (3,)), ("4", (4,)), ("5", (5,)))}
     points.update({name + "i": cloud([v for f, v in shell if f == int(name)], 8e-4, 0) for name in "345"})
-    return dict(parts=pieces(A.e.model, A.gm, A.rel[0]), shell=[x for x in shell if x[0] > 5], links=[x for x in shell if x[0] < 6], cloud=points, site=(np.array(A.site[0]), np.array(A.site[1])), grasps=grasps, untested=sorted(free), limits=(A.lo.copy(), A.hi.copy()))
+    return dict(hand=hand, parts=pieces(A.e.model, A.gm, A.rel[0]), shell=[x for x in shell if x[0] > 5], links=[x for x in shell if x[0] < 6], cloud=points, site=(np.array(A.site[0]), np.array(A.site[1])), grasps=grasps, untested=sorted(free), limits=(A.lo.copy(), A.hi.copy()))
 
 
 def hull3(v):

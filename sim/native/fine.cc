@@ -81,12 +81,14 @@ struct Fine {
   std::vector<std::vector<B>> six;                        // [yaw][offset * W]: joint-7 steps at which it is too close to link 6
   struct Table { int yaw; std::vector<B> open;            // [place * W]
     F R7; std::vector<Cloud> c; std::vector<Wall> w;      // for looking closer: what the arm is made of, and what was found out about single boxes
-    std::vector<std::vector<Cut>> cuts; std::unordered_map<int64_t, std::vector<B>> fine; std::unordered_map<int64_t, std::vector<Cut>> vague; std::vector<Part> parts; std::unordered_map<int64_t, int> root; };      // cuts[place]: shut while these cells are occupied; fine[box]: open while these are empty; vague[box]: undecided after `step` halvings while these are empty
+    std::vector<std::vector<Cut>> cuts; std::unordered_map<int64_t, std::vector<B>> fine; std::unordered_map<int64_t, std::vector<Cut>> vague; std::vector<Part> parts; std::unordered_map<int64_t, int> root;
+    std::vector<Cut> at[N]; };                            // at[c]: the same as cuts, for an item that stands exactly at the centre of cell c      // cuts[place]: shut while these cells are occupied; fine[box]: open while these are empty; vague[box]: undecided after `step` halvings while these are empty
   std::vector<Table> t; std::vector<uint8_t> goal;
   std::vector<B> free, got; std::vector<int32_t> todo; std::vector<uint8_t> in; int64_t steps = 0;
   int depth = 0; double limit = 0; std::vector<int32_t> used, stamp; int32_t round = 0; int64_t looked = 0, gone = 0, cut = 0, rounds = 0, nodes = 0; double spent = 0;      // depth: how often a box on a way is halved
   std::vector<std::vector<Shape>> grip, wrist;            // [yaw]: hand and link 7 with the carried item; [yaw][angle]: link 6 at evenly spaced angles of joint 7
   std::vector<std::pair<int, int>> way; struct Step { int to, from, next; }; std::vector<Step> step; std::vector<B> gained; std::vector<int32_t> head;      // how the flood spread, to read a way from it
+  int64_t spot(int c, int s) const { return ((int64_t)nx * ny + c) * nf + s; }      // number of "exactly at cell c, joint 7 in step s", after those of the boxes
   int offset(int p, int c) const { int i = p / ny - cell[c] / ny + span, j = p % ny - cell[c] % ny + span; return i < 0 || j < 0 || i > 2 * span || j > 2 * span ? -1 : i * (2 * span + 1) + j; }
 };
 
@@ -123,6 +125,7 @@ void fine_mark(Fine* f, int yaw, int step, const double* q, int n, double limit)
 // ---- where the arm can be at all
 static const double SZ = 0.387, D3 = 0.293, A3 = 0.0525, A4 = 0.0775, D5 = 0.3425, A6 = 0.076, D6 = 0.097, NUM = 5e-5;
 static double CLEAR = 0.003;                              // least distance to the shelf, one value for the whole process
+static bool EMPTY = false;                                // the hand moves without an item (sim.boxes.bodies), also one value
 // Joint limits of the planner (rad). FULL: joints 1, 3, 5 and 7 turn almost all the way round.
 static const double HI2 = 2.0945, COS2 = cos(HI2), LO4 = -0.1921, HI4 = 3.1001, LO6 = -1.6931, HI6 = 3.1001, FULL = 3.1001;      // rounded outwards
 struct Place {
@@ -237,9 +240,11 @@ struct Place {
     tests++; room = bare = 1; free = common = 0; const bool links = !(clear & 2); Hit base_;
     const double flat = hypot(hx, hy) + NUM; const V o = R7.p + V{x, y, 0};
     F G = R7; G.p = o;
+    if (!EMPTY) {                                          // the carried item
     if (x + 0.018 > 0.685 - CLEAR - flat || (x + 0.018 > 0.155 - flat && fabs(y) > 0.365 - 0.018 - flat)) room = -1;
     if (x + 0.018 > 0.685 - CLEAR || (x + 0.018 > 0.155 && fabs(y) > 0.365 - 0.018)) bare = -1;
     if (x + 0.018 > 0.685 - CLEAR + flat || (x + 0.018 > 0.155 + flat && fabs(y) > 0.365 - 0.018 + flat)) return true;
+    }
     if (fabs(remainder(q, 2 * M_PI)) - hq > FULL) return true;                // joint 7
     if (!(clear & 1) && shut(c[0], G, flat)) return true;
     // frame 6: R7 Rz(-q) RxP
@@ -364,6 +369,7 @@ struct Place {
 
 static double SCALE = 1;                                // below 1 the boxes no longer cover the space: for finding out what accuracy matters, not for proofs
 extern "C" void fine_clear(double d) { CLEAR = d; }
+extern "C" void fine_empty(int on) { EMPTY = on; }
 extern "C" void fine_limits(double* o) { const double v[6] = {HI2, LO4, HI4, LO6, HI6, FULL}; memcpy(o, v, sizeof v); }
 extern "C" void fine_scale(double s) { SCALE = s; }
 extern "C" {
@@ -394,12 +400,13 @@ void fine_set_open(Fine* f, int t, const B* open) { memcpy(f->t[t].open.data(), 
 int64_t fine_found(Fine* f, int t, int64_t* box, B* cells, uint8_t* kind, int64_t cap) {
   auto& T = f->t[t]; int64_t n = 0; auto put = [&](int64_t b, B c, int k) { if (n < cap) { box[n] = b; cells[n] = c; kind[n] = k; } n++; };
   for (size_t p = 0; p < T.cuts.size(); p++) for (auto& c : T.cuts[p]) put((int64_t)p * f->nf + c.step, c.cells, 0);
+  for (int c = 0; c < N; c++) for (auto& x : T.at[c]) put(f->spot(c, x.step), x.cells, 0);
   for (auto& x : T.fine) for (B c : x.second) put(x.first, c, 1);
   for (auto& x : T.vague) for (auto& c : x.second) put(x.first, c.cells, 100 + c.step);
   return n;
 }
 void fine_learn(Fine* f, int t, int64_t n, const int64_t* box, const B* cells, const uint8_t* kind) {
-  auto& T = f->t[t]; for (int64_t i = 0; i < n; i++) if (kind[i] >= 100) T.vague[box[i]].push_back({kind[i] - 100, cells[i]}); else if (kind[i]) T.fine[box[i]].push_back(cells[i]); else T.cuts[box[i] / f->nf].push_back({(int)(box[i] % f->nf), cells[i]});
+  auto& T = f->t[t]; for (int64_t i = 0; i < n; i++) if (kind[i] >= 100) T.vague[box[i]].push_back({kind[i] - 100, cells[i]}); else if (kind[i]) T.fine[box[i]].push_back(cells[i]); else if (box[i] >= f->spot(0, 0)) T.at[(box[i] - f->spot(0, 0)) / f->nf].push_back({(int)(box[i] % f->nf), cells[i]}); else T.cuts[box[i] / f->nf].push_back({(int)(box[i] % f->nf), cells[i]});
 }
 // What is needed to look closer at boxes of table t later. pts: as for fine_table, then links 3 to 5 again with fewer points.
 void fine_closer(Fine* f, int t, int depth, const double* R7, const double* p7, const double* pts, const int* count, const double* walls, int nw) {
@@ -440,12 +447,14 @@ static bool flood(Fine& f, int t, int a, int b, B O, B* met = nullptr, bool trac
   if (track) { if ((int)f.stamp.size() != n) { f.stamp.assign(n, 0); f.head.assign(n, -1); } f.round++; f.step.clear(); f.gained.clear(); }
   auto note = [&](int to, int from, const B* bits) { f.step.push_back({to, from, f.head[to]}); f.head[to] = f.step.size() - 1; f.gained.insert(f.gained.end(), bits, bits + W); };
   int s = f.cell[a], z = b < N ? f.cell[b] : -1; bool won = false;
-  B* r = open(s); B any = 0; for (int w = 0; w < W; w++) any |= f.got[(size_t)s * W + w] = r[w];
-  if (any) { f.todo.push_back(s); f.in[s] |= 1; if (track) note(s, -1, r); }
-  std::vector<B> g(W), d(W);
+  // A way starts and ends with the item exactly at a cell centre, not just somewhere in the box around it.
+  auto exact = [&](int c, B* r) { for (auto& x : T.at[c]) if (!(x.cells & ~O) && r[x.step / 64] >> x.step % 64 & 1) { r[x.step / 64] &= ~(1ull << x.step % 64); hit |= x.cells; } };
+  std::vector<B> g(W), d(W), end(W, ~0ull);
+  B* r = open(s); B any = 0; memcpy(g.data(), r, W * sizeof(B)); exact(a, g.data()); if (z >= 0) exact(b, end.data()); for (int w = 0; w < W; w++) any |= f.got[(size_t)s * W + w] = g[w];
+  if (any) { f.todo.push_back(s); f.in[s] |= 1; if (track) note(s, -1, g.data()); }
   for (size_t h = 0; h < f.todo.size() && !won; h++) {
     int p = f.todo[h]; f.in[p] &= ~1;
-    if (z < 0 ? f.goal[p] : p == z) { won = true; break; }
+    if (z < 0 && f.goal[p]) { won = true; break; }
     const B* fr = &f.free[(size_t)p * W]; B* gt = &f.got[(size_t)p * W];
     for (bool more = true; more;) {                       // along joint 7, a full turn joined
       more = false;
@@ -456,6 +465,7 @@ static bool flood(Fine& f, int t, int a, int b, B O, B* met = nullptr, bool trac
         if (x != gt[w]) { gt[w] = x; more = true; }
       }
     }
+    if (p == z) { for (int w = 0; w < W; w++) won |= (gt[w] & end[w]) != 0; if (won) break; }
     int i = p / f.ny, j = p % f.ny; const int nb[4] = {i ? p - f.ny : -1, i < f.nx - 1 ? p + f.ny : -1, j ? p - 1 : -1, j < f.ny - 1 ? p + 1 : -1};
     for (int q : nb) if (q >= 0) {
       const B* o = open(q); B* e = &f.got[(size_t)q * W]; bool grew = false;
@@ -475,12 +485,13 @@ static bool known(const Fine::Table& T, int64_t box, B O, int depth) {
   return false;
 }
 // Look closer at one box: is it shut after all with O occupied? The answer is kept.
-static bool closer(Fine& f, int t, int p, int s, B O, int depth) {
-  auto& T = f.t[t]; const int64_t box = (int64_t)p * f.nf + s; f.looked++; const double x = f.x0 + f.h * (p / f.ny), y = f.y0 + f.h * (p % f.ny), q = -M_PI + 2 * M_PI / f.nf * s, h = f.h / 2, hq = M_PI / f.nf;
+static bool closer(Fine& f, int t, int p, int s, B O, int depth, int cell = -1) {      // cell: only the states exactly at the centre of this cell
+  auto& T = f.t[t]; const int64_t box = cell < 0 ? (int64_t)p * f.nf + s : f.spot(cell, s); f.looked++; const double x = f.x0 + f.h * (p / f.ny), y = f.y0 + f.h * (p % f.ny), q = -M_PI + 2 * M_PI / f.nf * s, h = cell < 0 ? f.h / 2 : 0, hq = M_PI / f.nf;
   Place P{f, T.yaw, T.R7, T.R7.p.z, T.c, T.w, 0, 0, T.open}; P.items = true; P.O = O; P.low = T.w[0].hi[2]; B all = 0;
   auto it = T.root.find(box); if (it == T.root.end()) { T.parts.push_back(P.part(x, y, q, h, h, hq)); it = T.root.emplace(box, (int)T.parts.size() - 1).first; }
   const int r = P.ask(T, it->second, x, y, q, h, h, hq, depth, all);
   if (r < 0) T.vague[box].push_back({depth, ~O & ((1ull << N) - 1)}); else if (!r) T.fine[box].push_back(P.free);
+  else if (cell >= 0) { T.at[cell].push_back({s, all}); f.cut++; }
   else if (all) { T.cuts[p].push_back({s, all}); f.cut++; } else { T.open[(size_t)p * f.W + s / 64] &= ~(1ull << s % 64); f.gone++; }
   return r == 1;
 }
@@ -495,7 +506,9 @@ static bool sure(Fine& f, int t, int a, int b, B O, B* met) {
     auto got = [&](int p, int s) { return f.got[(size_t)p * W + s / 64] >> s % 64 & 1; };
     auto when = [&](int p, int s, int before) { int e = -1; for (int i = f.head[p]; i >= 0; i = f.step[i].next) if (i < before && f.gained[(size_t)i * W + s / 64] >> s % 64 & 1) e = i; return e; };
     int p = z, s = 0; if (z < 0) for (size_t h = f.todo.size(); h--;) if (f.goal[f.todo[h]] && f.head[f.todo[h]] >= 0) p = f.todo[h];
-    while (!got(p, s)) s++;
+    
+    auto ends = [&](int s) { if (z >= 0) for (auto& x : T.at[b]) if (x.step == s && !(x.cells & ~O)) return false; return true; };
+    while (!got(p, s) || !ends(s)) s++;
     for (int before = 1 << 30;;) {                        // backwards from the goal, always to an earlier step of the flood
       way.push_back({p, s}); int e = when(p, s, before);
       if (e < 0) {                                        // reached by turning joint 7 on the spot
@@ -509,7 +522,13 @@ static bool sure(Fine& f, int t, int a, int b, B O, B* met) {
       if (f.step[e].from < 0) break;
       before = e; p = f.step[e].from;
     }
-    bool all;
+    // Is the item allowed exactly at the two centres? If not, the joint-7 steps next to it are looked at too, and another way is tried.
+    bool all = true; auto spot = [&](int c, int p, int s) {
+      if (known(T, f.spot(c, s), O, f.depth) || !closer(f, t, p, s, O, f.depth, c)) return;
+      all = false; for (int d : {1, f.nf - 1}) for (int u = (s + d) % f.nf; u != s && !known(T, f.spot(c, u), O, f.depth) && closer(f, t, p, u, O, f.depth, c); ) u = (u + d) % f.nf;
+    };
+    spot(a, way.back().first, way.back().second); if (z >= 0) spot(b, z, way.front().second);
+    if (!all) { f.spent += std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count(); continue; }
     for (;;) {
       for (auto& x : way) if (!known(T, (int64_t)x.first * f.nf + x.second, O, deep) && closer(f, t, x.first, x.second, O, deep)) wall.push_back(x);
       all = wall.empty(); if (!all || deep >= f.depth) break;
@@ -577,9 +596,11 @@ static int layers(Layers& l, int a, int b, B O, B* met) {
   if (met) *met |= all;
   return 0;
 }
+// front: also over the outside. Empty hand: only so, since it must get to a and away from b whatever happens to the item in between.
 int fine_layers_ask(void* ctx, int a, int b, B O, B* met) {
   Layers& l = *(Layers*)ctx; l.asked++; B m = 0; if (b < N && O >> b & 1) return 0;
-  bool y = layers(l, a, b, O, &m); if (!y && b < N && l.front) y = layers(l, a, N, O, &m) && layers(l, b, N, O & ~bit(a), &m);
+  bool y = (b == N || !EMPTY) && layers(l, a, b, O, &m);
+  if (!y && b < N && l.front) y = layers(l, a, N, O, &m) && layers(l, b, N, O & ~bit(a), &m);
   l.yes += y; if (!y && met) *met |= m; return y;
 }
 void fine_layers_stats(Layers* l, int64_t* s) { int n = l->f.size(); s[0] = l->asked; s[1] = l->yes; for (int k = 0; k < n; k++) s[2 + 3 * k] = l->floods[k], s[3 + 3 * k] = l->shut[k], s[4 + 3 * k] = l->places[k]; s[2 + 3 * n] = 0; for (auto& v : l->seen) for (uint8_t x : v) s[2 + 3 * n] += x; }

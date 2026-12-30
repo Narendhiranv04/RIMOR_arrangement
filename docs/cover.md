@@ -4,32 +4,47 @@ The route lists of the earlier phases answer a question about a grid of hand pos
 
 ## Rules of motion
 
-The statements hold for the motions the planner is allowed to use, not for every motion the arm could make.
+The statements hold for motions under stated rules, not for every motion the arm could make. There are two sets of rules.
 
-1. An item is held level by one of 32 grasps (hand direction and height) and keeps this grasp from its cell until its centre is at `x ≤ 0.21` m, 55 mm in front of the first row's near edge. After that anything is allowed.
-2. A relocated item is carried from cell to cell with one grasp, its centre at `x ≥ 0.15` m, **or** it is taken out, turned freely outside and put back with any other grasp. It must end in a free cell. (Without the second possibility the rule is called *inside only*. The planner of the simulations works inside only.)
-3. Items stand upright at cell centres, except the one being carried. An item set down stands at a cell centre.
-4. Hand, links 3 to 7 and the carried item keep `m` from other items. An item counts as an upright cylinder of its radius that is as tall as the space above the shelf board. Hand and links 3 to 6 keep `s` from the shelf. The carried item keeps inside the opening.
-5. All seven joints stay within the planner's limits: ±177.6° for joints 1, 3, 5 and 7, -118° to 120° for joint 2, -11° to 177.6° for joint 4, -97° to 177.6° for joint 6. The real joints 1, 3, 5 and 7 turn further, joint 4 goes up to 225° and joint 6 to 180°. These wider ranges are not covered.
+**Rule I, "open hand in and out".** It says nothing about how an item is carried: with closed fingers, turned, lifted, inside the shelf or outside.
+
+1. Items stand upright at cell centres. Before an item is moved, the empty hand comes to it from the front; after it is set down in a free cell, the empty hand leaves to the front. All other items stand meanwhile.
+2. On these two ways the hand is level, in one of 16 directions and at one of two grasp heights, at that height or 25 mm above it. Direction and height stay the same between the cell centre and `x ≤ 0.21` m, 55 mm behind the front edge of the shelf and just in front of the first item. The middle of the grasp stays within the area of the boxes, `x ≤ 0.669` m and `|y| ≤ 0.354` m.
+3. The fingers are open by the item's width plus 6 mm on each side, as the planner opens them.
+4. Hand and links 3 to 7 keep `m` from all other items, and hand and links 3 to 6 keep `s` from the shelf with its real ceiling, 0.60 m above the board. An item counts as an upright cylinder of its radius that is as tall as the space above the board: nothing passes over an item.
+5. The wanted item is not moved to another cell first. Relocations are moves of other items.
+6. All seven joints stay within the planner's limits: ±177.6° for joints 1, 3, 5 and 7, -118° to 120° for joint 2, -11° to 177.6° for joint 4, -97° to 177.6° for joint 6. The real joints 1, 3, 5 and 7 turn further, joint 4 goes up to 225° and joint 6 to 180°. These wider ranges are not covered.
+
+**Rule II, "carrying as planned".** The rule of the planner in the simulations. Points 1, 4, 5 and 6 as above, and for the way of the held item instead of the empty hand:
+
+- The item is held level by one of 32 grasps (direction and height) and keeps it from its cell until its centre is at `x ≤ 0.21` m. It is carried 25 mm above the grasp height.
+- A relocated item is carried from cell to cell with one grasp, its centre at `x ≥ 0.15` m (*inside only*), **or** it may also be taken out, turned freely outside and put back with any other grasp (*turning*).
+- The fingers count as open during the carry as well: 6 mm on each side towards items, and fully open towards the shelf. The arm stays below 0.80 m, 0.25 m above the board. The item keeps `m` from other items and inside the opening. These are choices of the planner, not needs of the arm. With the fingers closed on the item and the real ceiling, more motions exist: 17 items at K = 0 are then no longer excluded by the carry alone. Rule I excludes them again, because the open hand cannot get in. It does not exclude 16.
+
+An early version of this page left out the open fingers and the low ceiling. A reviewer found it with a motion that broke no written rule and still contradicted a proof.
+
+Rule II with turning and rule I are not nested: rule I allows every carry, but looks at the open hand with its real width towards the shelf and at two heights.
 
 Two pairs of clearances are used:
 
 | Rule | items `m` | shelf `s` | |
 |---|---|---|---|
 | original | 5 mm | 3 mm | the planner's rule in all earlier phases |
-| wider | 6 mm | 5 mm | the rule under which the continuous question can be decided |
+| wider | 6 mm | 5 mm | closes the continuous question also for 16 items at K = 0 and 19 at K = 1 inside only |
 
 A "no" under the original rule also holds under the wider one, but not the other way round.
 
-Everything else that can stop a motion is left out: contact between links, links 1 and 2, the empty hand's way in and out, and joining the free motion outside. Leaving a condition out can only add motions. So "no motion" stays true with it, and "a motion exists" is never concluded from this model.
+Everything else that can stop a motion is left out: contact between links, links 1 and 2, joining the free motion outside, and under rule II the empty hand's way in and out. Leaving a condition out can only add motions. So "no motion" stays true with it, and "a motion exists" is never concluded from this model.
 
 ## Boxes
 
-For a fixed grasp the state of the held item is `(x, y, q7)`: position and the angle of joint 7. The arm then has four different postures of links 3 to 6 (elbow and swivel side). The space is cut into closed boxes of side `h`, `h`, `2π/n`. A box is **shut** if every state in it breaks rule 4 in every posture. Everything not shown to be shut is **open**.
+For a fixed grasp the state of the held item (rule II) or of the empty hand (rule I) is `(x, y, q7)`: position and the angle of joint 7. The arm then has four different postures of links 3 to 6 (elbow and swivel side). The space is cut into closed boxes of side `h`, `h`, `2π/n`. A box is **shut** if every state in it breaks point 4 (or the matching points of rule II) in every posture. Everything not shown to be shut is **open**.
 
 **B1. If no chain of open boxes that share faces joins the cell to the goal, no motion exists.**
 *Proof.* A motion is a continuous path in `(x, y, q7)`. Every box it touches holds an allowed state, so it is open. If the path passes from one box to another through an edge or corner, that point belongs to all boxes around it. All of them are open, and they are joined through faces. ∎
-The goal is every box that touches `x ≤ 0.21`, and the start and end are the boxes of the cell centre at any `q7`. Joint 7 is treated as a full ring although it has an end stop, which adds motions.
+The goal is every box that touches `x ≤ 0.21`. The start and end are the boxes of the cell centre at any `q7`. Joint 7 is joined to a full ring, although no state beyond its end stop is allowed. This can only add motions.
+
+**B1a. Exact ends.** By point 1 a move starts and ends exactly at a cell centre. So at both ends only those steps of joint 7 count that hold an allowed state with `(x, y)` fixed at the centre. This is asked with the same bounds for a box of width zero in `x` and `y`. It matters where a hand fits beside its neighbours 2 mm off the centre but not at it. At the wider clearances the proofs for 16 and 20 items were found without exact ends, the one for 19 items needs them. At the original clearances the proofs for 20 items were found with them.
 
 **B2. How far a point moves inside a box.** Let `f = h/√2` and `τ = π/n` (half sizes). Compared with the box centre:
 - a point of the hand, of link 7 or of the carried item moves at most `f`;
@@ -59,7 +74,7 @@ A box that is not shut is halved along the side that moves the arm most, up to 1
 
 Rounding: all bounds have 0.05 mm added. The arithmetic is ordinary double precision, not interval arithmetic. The proof is therefore checked by computer up to this allowance, not formally verified.
 
-**B6. Taking an item out and back.** Under rule 2 the way from `a` to `b` is also open if some grasp leads from `a` to the outside and some grasp, perhaps another one, from `b` to the outside (a way in is a way out reversed). So a block `(a, b, S)` needs three things to be shut: no single grasp joins `a` and `b`, and either no grasp takes the item out of `a` or none brings it to `b`.
+**B6. Taking an item out and back.** Under rule II with turning the way from `a` to `b` is also open if some grasp leads from `a` to the outside and some grasp, perhaps another one, from `b` to the outside (a way in is a way out reversed). So a block `(a, b, S)` needs three things to be shut: no single grasp joins `a` and `b`, and either no grasp takes the item out of `a` or none brings it to `b`. Under rule I a block `(a, b, S)` needs less: no grasp brings the open hand in to `a`, or none takes it away from `b`. Nothing about the carry is used, so the conflicts hold for every carry.
 
 ## From geometry to layouts
 
@@ -69,21 +84,23 @@ A **block** `(a, b, S)` says: with the cells `S` occupied, an item cannot go fro
     repeat
       X := a set of N cells that contains no known conflict          (branch and bound with disjoint conflicts)
       if there is none: stop, no layout of N items exists
-      for each target in X, and for unloading: if it fails, cut X down to a smallest conflict and store it
+      for unloading and each target in X: if it fails, cut X down to a smallest conflict and store it
       if nothing fails: stop, X is a candidate
+
+By default a round stops at the first target that fails, back row first (`first=True` in `sim/cover.py`). The published proofs used all failing targets.
 
 This is the implicit hitting set scheme. When it ends with "none", every set of `N` cells contains a stored conflict.
 
 **B5.** If all blocks hold for every motion under the rules, "none" at `N` gives `N*(K) < N` for every motion under the rules, whatever grid was used to find the blocks. A candidate proves nothing: it must be planned.
 
-## Why the original clearances leave the question open
+## Why the original clearances leave some sizes open
 
-With 5 mm and 3 mm the model never closes at 16 items, with 3, 6, 9 or 12 halvings. The states that stay open show why:
+With 5 mm and 3 mm the model closes 17 items at K = 0 and 20 at K = 1, but never 16 at K = 0, with 3, 6, 9 or 12 halvings, nor 19 at K = 1 inside only. The states that stay open show why:
 
 - **Exact fits.** Cells are 75 mm apart. Some passages between standing items leave the carried item, or a finger, exactly 5.000 mm. The state is allowed, but only on a set without any width. Every box around it contains an allowed state, however small the box is.
 - **The front edge.** Some states have a link 0 to 3 mm outside the clearance of the shelf's front edge, for a similar reason.
 
-So no finite subdivision can shut these passages. They are not wide enough for a robot either: a passage without width cannot be driven. A rule that asks for 1 mm more removes them. This is a change of the question, not of its answer: results under the wider rule are reported as such, and arrangements are planned again under it.
+So no finite subdivision can shut these passages. They are not wide enough for a robot either: a passage without width cannot be driven. A rule that asks for 1 mm more to items and 2 mm more to the shelf removes them. This is a change of the question, not of its answer: results under the wider rule are reported as such, and arrangements are planned again under it.
 
 ## Proof files
 

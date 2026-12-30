@@ -155,10 +155,10 @@ def board(ax, title):
 
 
 def draw_conflict(file):
-    """The conflict (5,2) with (3,3), (4,1), (4,2) from the proof for 20 cylinders and one relocation, in two steps."""
+    """The conflict (5,2) with (3,3), (4,1), (4,2) for one relocation under rule I of docs/cover.md, in two steps."""
     from matplotlib.patches import FancyBboxPatch
     plt = begin()
-    fig, axes = plt.subplots(1, 3, figsize=(12.5, 4.5))
+    fig, axes = plt.subplots(1, 3, figsize=(13.5, 4.9), gridspec_kw=dict(wspace=0.12))
     blue, pale, orange = "#184f95", "#86b6ef", "#d9622b"
 
     def cells(ax, look):
@@ -166,13 +166,13 @@ def draw_conflict(file):
             for c in range(6):
                 face, text, ink = look.get((r, c), ("#f1f1f1", "", INK))
                 ax.add_patch(FancyBboxPatch((c + .05, r + .05), .9, .9, boxstyle="round,pad=0,rounding_size=.1", fc=face, ec="none"))
-                ax.text(c + .5, r + .5, text, ha="center", va="center", color=ink, fontsize=9)
+                ax.text(c + .5, r + .5, text, ha="center", va="center", color=ink, fontsize=7.5)
     T, B, W = (blue, "wanted", "white"), (orange, "blocks", INK), (pale, "", INK)
-    board(axes[0], "1. The item at (4,2) blocks the wanted item.\nSo the one relocation must move (4,2).")
+    board(axes[0], "1. With (4,2) full, the open hand cannot get\nto the wanted item. So the one relocation\nmust move (4,2).")
     cells(axes[0], {(5, 2): T, (4, 2): B, (3, 3): W, (4, 1): W})
-    board(axes[1], "2. Past (3,3) and (4,1) it reaches at most the last\ncolumn. From there it still blocks, with the other two.")
-    cells(axes[1], {(5, 2): T, (4, 2): (blue, "to move", "white"), (3, 3): B, (4, 1): B, **{(r, 5): ("#f7cdb6", "blocks", INK) for r in (1, 2, 3, 4)}})
-    board(axes[2], "3. So these four cells are never full together\nin a layout that needs at most 1.")
+    board(axes[1], "2. With (3,3) and (4,1) full, the open hand\ncannot get to (4,2) either.\n")
+    cells(axes[1], {(5, 2): W, (4, 2): (blue, "to move", "white"), (3, 3): B, (4, 1): B})
+    board(axes[2], "3. So a layout with these four cells full\nneeds more than one relocation.\n")
     cells(axes[2], {(5, 2): W, (4, 2): W, (3, 3): W, (4, 1): W})
     fig.savefig(file, dpi=170, bbox_inches="tight", pad_inches=0.15)
 
@@ -182,7 +182,7 @@ def draw_capacity(d, file):
     plt = begin()
     fig, axes = plt.subplots(1, 2, figsize=(11.5, 4.6), sharey=True, gridspec_kw=dict(wspace=0.08))
     tone = ["#184f95", "#3987e5", "#d9622b", "#6f6f6f"]
-    for ax, part in zip(axes, d["evidence"]):
+    for ax, part in zip(axes, d.get("evidence") or d["capacity_at_6_5_mm"]):
         n = len(part["rows"])
         for i, r in enumerate(part["rows"]):
             for k, v in r["values"].items():
@@ -194,7 +194,7 @@ def draw_capacity(d, file):
                     ax.scatter(x, v, s=70, color=tone[i] if r["kind"] == "exact" else "white", edgecolors=tone[i], linewidths=2, zorder=3, marker="s" if r["kind"] == "exact" else "o")
                 ax.annotate(str(v), (x, v), (0, 8), textcoords="offset points", ha="center", fontsize=9)
             ax.text(0.98, 0.04 + 0.068 * (n - 1 - i), {"limit": "▬ ", "exact": "■ ", "run": "○ "}[r["kind"]] + r["label"], color=tone[i], transform=ax.transAxes, ha="right", fontsize=9.5)
-        ax.set(xticks=[0, 1, 2, 3], xlabel="Relocations allowed for the hardest item (K)", xlim=(-0.5, 3.5), ylim=(9, 24.5))
+        ax.set(xticks=[0, 1, 2, 3], xlabel="Relocations allowed for the hardest item (K)", xlim=(-0.5, 3.5), ylim=(8, 26))
         ax.set_title(part["title"], loc="left", fontsize=11, fontweight="bold")
         frame(ax)
     axes[0].set_ylabel("Most items on the 36 cells")

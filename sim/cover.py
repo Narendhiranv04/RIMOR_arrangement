@@ -103,8 +103,10 @@ class Cover:
         return out[:m].copy() if m >= 0 else None
 
 
-def decide(M, k, n, conflicts=None, seconds=3600, load=True, seed=0, log=None, every=50):
-    """Is there a layout of n items within k relocations? conflicts: {(target or -1, cells)}, extended in place. Returns (status, layout, facts)."""
+def decide(M, k, n, conflicts=None, seconds=3600, load=True, seed=0, log=None, every=50, first=True):
+    """Is there a layout of n items within k relocations? conflicts: {(target or -1, cells)}, extended in place. Returns (status, layout, facts).
+    first: only the failing item farthest back gives a conflict, then a new layout is proposed. False: every failing item of the layout gives one, about 1.2 times
+    faster (docs/final_review.md); the published proofs were found that way."""
     conflicts = {} if conflicts is None else conflicts
     rnd, t0, turns, tm = random.Random(seed), time.time(), 0, 0
     while time.time() - t0 < seconds:
@@ -116,13 +118,15 @@ def decide(M, k, n, conflicts=None, seconds=3600, load=True, seed=0, log=None, e
         while x.bit_count() > n:
             x &= ~(1 << rnd.choice(cells_of(x)))
         turns, bad = turns + 1, 0
-        for t in rnd.sample(cells_of(x), n) + [-1] * load:
+        for t in (cells_of(x)[::-1] if first else rnd.sample(cells_of(x), n)) + [-1] * load:
             order = list(range(36))
             rnd.shuffle(order)
             s = M.conflict(t, x, k, order)
             if s:
                 bad += 1
                 conflicts[t, s] = turns
+                if first:
+                    break
         if not bad:
             return "found", x, dict(turns=turns, master_s=round(tm, 1), conflicts=len(conflicts), seconds=round(time.time() - t0, 1), **M.stats())
         if log and turns % every == 0:

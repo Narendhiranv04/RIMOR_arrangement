@@ -50,8 +50,9 @@ def library():
 class Arm:
     """The planner's models with an item in all 36 cells, handed to the native code."""
 
-    def __init__(self, tmp="/tmp", hardware=False):
-        """hardware: use the arm's own joint limits instead of the source planner's (3.1 rad on every joint)."""
+    def __init__(self, tmp="/tmp", hardware=False, width=None):
+        """hardware: use the arm's own joint limits instead of the source planner's (3.1 rad on every joint).
+        width: opening of the fingers (m). None as in the source planner: 6 mm wider than the item on each side towards items, fully open towards the shelf."""
         objs = inventory("nominal", 25)
         objs = [dict(objs[0], id=f"i{k:02d}") for k in range(36)]
         self.s = s = Shelf(objs, {o["id"]: c for o, c in zip(objs, CELLS)}, carry="mesh")
@@ -59,7 +60,7 @@ class Arm:
         self.e, m, ck = e, e.model, e.static_ck
         pm = ck.m
         self.grasps = s.grasps("i00")
-        width = self.grasps[0]["open_width"]
+        given, width = width, width or self.grasps[0]["open_width"]
         body = lambda M, g: M.body(M.geom_bodyid[g]).name
         hand = {m.body(b).name for b in e._subtree(m, m.body(TS.HAND_ROOT).id)}
         frame = lambda n: 8 if n in hand else int(n[4:]) if n[4:].isdigit() else 0
@@ -92,6 +93,9 @@ class Arm:
         qpos[e.grip_qadr] = e._finger_q(width)
         sq = ck.d.qpos.copy()
         sq[ck.qadr] = s.q_ref
+        if given:
+            names = [m.joint(int(np.flatnonzero(m.jnt_qposadr == q)[0])).name for q in e.grip_qadr]
+            sq[[pm.jnt_qposadr[pm.joint(n).id] for n in names]] = e._finger_q(given)
         # geom and pad poses relative to link 7
         self.rel = []
         for M, q, ids in ((m, qpos, gm), (pm, sq, gs)):

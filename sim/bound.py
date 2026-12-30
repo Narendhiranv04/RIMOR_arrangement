@@ -20,6 +20,7 @@ CELLS = [(r, c) for r in range(6) for c in range(6)]
 P = lambda a, t: a.ctypes.data_as(C.POINTER(t))
 cells_of = lambda s: [k for k in range(36) if s >> k & 1]
 CERT, LEARN, LOAD = 1, 2, 4
+OUT = 36
 MOST = 4                                                # most relocations the native code supports (KMAX in bound.cc)
 STATS = "nodes", "candidates", "planned", "cut_by_conflict", "cut_by_bound", "found", "largest", "pieces", "pieces_done", "states"
 
@@ -37,6 +38,13 @@ def smallest(sets):
         if not any(k & s == k for k in keep):
             keep.append(s)
     return keep
+
+
+def turned(rows):
+    """Lists of one class in which an item may also go from a to b over the outside: out of a, and into b as if out of b backwards (sim/turned.py)."""
+    W = {(a, b): us for a, b, us in rows}
+    way = lambda a, b: W.get((a, b), [])
+    return [[a, b, smallest([*way(a, b), *(() if b == OUT else {u & ~(1 << b) | v & ~(1 << a) for u in way(a, OUT) for v in way(b, OUT)})])] for a in range(36) for b in range(37) if a != b]
 
 
 def library(name="bound"):

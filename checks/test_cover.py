@@ -64,10 +64,10 @@ def small_models(n):
             works = lambda s: loadable(ways, {c: 0 for c in s}) and all(least(ways, {c: 0 for c in s}, t, k) <= k for t in s)
             cap = max((m for m in range(1, len(CELL) + 1) if any(works(s) for s in itertools.combinations(CELL, m))), default=0)
             if cap:
-                st, x, _ = decide(M, k, cap, seed=seed)
+                st, x, _ = decide(M, k, cap, seed=seed, first=seed % 2 == 0)
                 assert st == "found" and x.bit_count() == cap and works(cells_of(x))
             known = {}
-            assert decide(M, k, cap + 1, known, seed=seed)[0] == "none"
+            assert decide(M, k, cap + 1, known, seed=seed, first=seed % 2 == 0)[0] == "none"
             with tempfile.TemporaryDirectory() as d:
                 write_proof(M, k, cap + 1, known, f"{d}/p.json.gz", rounds=2)
                 p = read(f"{d}/p.json.gz")
@@ -75,6 +75,24 @@ def small_models(n):
             proofs += 1
             broken(p, rows, k, cap, rnd)
     return shelves, proofs
+
+
+def turning(n):
+    """Lists for items that may also be taken out and put back (sim.turned), against the definition."""
+    from sim.bound import turned
+    asked = 0
+    for seed in range(n):
+        rnd, rows, ways = lists(seed)
+        new = {(a, b): us for a, b, us in turned(rows)}
+        for _ in range(300):
+            a, b = rnd.sample(CELL, 2)
+            b = OUT if rnd.random() < 0.2 else b
+            o = bits(c for c in CELL if c not in (a, b) and rnd.random() < 0.4)
+            free = lambda x, y, o: any(not u & o for u in ways(0, x, y))
+            want = free(a, b, o) or b != OUT and free(a, OUT, o) and free(b, OUT, o)      # b is empty when the item leaves a, and a when it comes back to b
+            assert any(not u & o for u in new.get((a, b), [])) == want, (seed, a, b, o)
+            asked += 1
+    return asked
 
 
 def broken(p, rows, k, cap, rnd):
@@ -208,6 +226,7 @@ def records(d):
 
 def main():
     print("models: %d targets, %d proofs with their broken copies" % small_models(40))
+    print("lists with the way outside: %d questions" % turning(40))
     print("tables: %d questions" % tables(60))
     with tempfile.TemporaryDirectory() as d:
         records(Path(d))

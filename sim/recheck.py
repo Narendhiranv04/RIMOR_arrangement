@@ -3,7 +3,7 @@
   python -m sim.recheck out/cont_0_16.json.gz --folder data/fine --step 3.75 --steps 128 --extra 2 --depth 9 --margin 0.006 --clear 0.005 [--part 0/2] [--front]
 
 For each block (a, b, B) and each of the 32 grasps: the boxes that are stored as shut (by the shelf, or while cells of B are occupied) are taken as shut, those that an item in B
-certainly shuts by the hand, link 7, the carried item or link 6 are computed here again, and no chain of the remaining boxes may join a to b. What this trusts are the stored
+certainly shuts by the hand, link 7, the carried item or link 6 are computed here again, and no chain of the remaining boxes may join a to b, with the item exactly at the cell centre at both ends. What this trusts are the stored
 statements about single boxes; checks/test_fine.py tests those against the planner's own collision checks.
 """
 import argparse
@@ -13,6 +13,7 @@ import time
 
 import numpy as np
 
+from . import boxes
 from .boxes import A6, D6, NUM, R0, RXP, STRIP, XY, distance, hull2, rz
 
 
@@ -23,7 +24,10 @@ class Table:
         self.shape = len(F.X), len(F.Y), F.nf
         r = F.results(0)
         self.open = np.unpackbits(r["open"].view(np.uint8).reshape(len(F.X) * len(F.Y), -1), axis=1, bitorder="little")[:, :F.nf].reshape(self.shape).astype(bool)
-        ok = r["kind"] == 0
+        ok, boxes = r["kind"] == 0, np.prod(self.shape)
+        exact = ok & (r["box"] >= boxes)                                        # statements about an item exactly at a cell centre
+        self.spot = [(*divmod(int(x) - int(boxes), F.nf), int(c)) for x, c in zip(r["box"][exact], r["cells"][exact])]
+        ok &= r["box"] < boxes
         self.box, self.cells = r["box"][ok], r["cells"][ok]
         R7 = g["R"] @ B["site"][0].T
         p7 = np.array([0, 0, g["z"]]) - R7 @ B["site"][1]
@@ -43,7 +47,8 @@ class Table:
             rel = np.stack([XY[c][0] - gx.ravel(), XY[c][1] - gy.ravel()], 1)
             hit = np.zeros((len(rel), F.nf), bool)
             near = np.hypot(*rel.T) < 0.36
-            hit[np.hypot(*rel.T) < 2 * R0 + margin - flat - 1e-6] = True
+            if B["hand"] != "empty":
+                hit[np.hypot(*rel.T) < 2 * R0 + margin - flat - 1e-6] = True
             for h in hands:
                 hit[np.flatnonzero(near)[distance(h, rel[near]) < R0 + margin - flat]] = True
             for n, h, lim in wrist:
@@ -58,10 +63,18 @@ class Table:
             self.last, self.pieces = tuple(B), self.split(B)
         ids = lambda x: {self.pieces[1][i] for i in np.unique(x).tolist() if i}
         lab = self.pieces[0]
-        start = ids(lab[self.at[a]])
+
+        def centre(c):
+            """Pieces with a box in which the item may stand exactly at the centre of cell c."""
+            v, o = lab[self.at[c]].copy(), sum(1 << x for x in B)
+            for cell, s, need in self.spot:
+                if cell == c and not need & ~o:
+                    v[s] = 0
+            return ids(v)
+        start = centre(a)
         if not front:
-            return bool(start) and bool(start & ids(lab[self.goal] if b == 36 else lab[self.at[b]]))
-        out, end = ids(lab[self.goal]), set() if b == 36 else ids(lab[self.at[b]])
+            return bool(start) and bool(start & ids(lab[self.goal])) if b == 36 else bool(start & centre(b))
+        out, end = ids(lab[self.goal]), set() if b == 36 else centre(b)
         return bool(start & (out if b == 36 else end)), bool(start & out), bool(end & out)
 
     def split(self, B):
@@ -100,23 +113,24 @@ if __name__ == "__main__":
     ap.add_argument("--clear", type=float, default=0.005)
     ap.add_argument("--part", default="0/1", help="i/n: every n-th grasp, starting with the i-th")
     ap.add_argument("--front", action="store_true", help="a relocated item may also leave the shelf with one grasp and come back with another. Needs all grasps in one run")
+    ap.add_argument("--hand", choices=boxes.WIDTH, default="planner", help="as in sim.certify")
     ap.add_argument("--most", type=int, help="only this many blocks, evenly spread")
     a = ap.parse_args()
     os.nice(15)
-    from . import boxes
     from .fine import Fine
     from .proof import read
-    B, blocks = boxes.bodies(), read(a.proof)["blocks"]
+    B, blocks = boxes.bodies(a.hand), read(a.proof)["blocks"]
     blocks = blocks[::max(1, len(blocks) // a.most)] if a.most else blocks
     blocks = sorted(blocks, key=lambda x: x[2])
     i, n = map(int, a.part.split("/"))
     bad, t0 = 0, time.time()
-    for k in range(i, 32, n):
+    a.front |= a.hand == "empty"
+    for k in range(i, len(B["grasps"]), n):
         T = Table(Fine(B, a.step / 1000, a.steps, a.margin, a.folder, a.extra, [k], depth=a.depth, clear=a.clear), B, k, a.margin)
         if a.front:
             got = np.array([T.joined(*x, front=True) for x in blocks])
             far = got if k == i else far | got                                  # joined within a grasp; leaves with some grasp; comes in with some grasp
-            ways = [x for x, g in zip(blocks, got) if g[0]]
+            ways = [x for x, g in zip(blocks, got) if g[0] and (x[1] == 36 or a.hand != "empty")]      # empty hand: only ways to the outside count
         else:
             ways = [x for x in blocks if T.joined(*x)]
         bad += len(ways)

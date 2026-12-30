@@ -1,12 +1,12 @@
 """The box tables behind "no motion" (sim.fine) against the planner's own collision checks at random states between the grid points. Needs the simulator.
 
-  python checks/test_fine.py STEP_MM STEPS EXTRA [--folder data/fine] [--places 400] [--tables 0-31] [--seed 0] [--depth 0] [--cuts 0]
+  python checks/test_fine.py STEP_MM STEPS EXTRA [--folder data/fine] [--places 400] [--tables all] [--seed 0] [--depth 0] [--cuts 0]
 
 At a random hand position and random joint-7 angles, sim.arm lists every posture of the arm that the planner accepts, and for each the cells whose item it would
 be too close to. The box around such a state must be open, and a cell that shuts the box must be among the cells that are too close. One exception refutes the
 tables. States that are accepted although everything is close to the limit are the interesting ones: how many lie within 2 mm of a limit is counted.
 --depth D --cuts M: also tests M boxes of each table that a search with this depth shut under items: at accepted states inside such a box at least one of the
-cells named by the cut must be too close."""
+cells named by the cut must be too close. The same for M statements about an item that stands exactly at a cell centre."""
 import argparse
 import sys
 from pathlib import Path
@@ -21,7 +21,7 @@ from sim.moved import Moved  # noqa: E402
 
 
 def refused(x, y, clear):
-    """Rule 4: the carried item stands beyond the opening or too close to the back wall. sim.arm looks only at the arm, the hand and the shelf boards."""
+    """Rule II of docs/cover.md: the carried item stands beyond the opening or too close to the back wall. sim.arm looks only at the arm, the hand and the shelf boards."""
     return x + boxes.R0 > boxes.FRONT and abs(y) > boxes.WIDE - boxes.R0 or x + boxes.R0 > boxes.BACK - clear
 
 
@@ -32,31 +32,33 @@ if __name__ == "__main__":
     ap.add_argument("extra", type=int)
     ap.add_argument("--folder", default="data/fine")
     ap.add_argument("--places", type=int, default=400)
-    ap.add_argument("--tables", default="0-31")
+    ap.add_argument("--tables", default="all")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--margin", type=float, default=0.005, help="least distance to items")
     ap.add_argument("--clear", type=float, default=0.003, help="least distance to the shelf")
+    ap.add_argument("--hand", choices=boxes.WIDTH, default="planner", help="as in sim.certify")
     ap.add_argument("--depth", type=int, default=0)
     ap.add_argument("--cuts", type=int, default=0)
     a = ap.parse_args()
-    lo, hi = map(int, a.tables.split("-"))
-    B = boxes.bodies()                                                             # before Moved, which changes the clearance for this process
-    A, total, tight, past = Moved(clear=a.clear), np.zeros(5, np.int64), np.zeros(4, np.int64), np.zeros(2, np.int64)
+    B = boxes.bodies(a.hand)                                                             # before Moved, which changes the clearance for this process
+    A, total, tight, past = Moved(clear=a.clear, hand=a.hand), np.zeros(5, np.int64), np.zeros(4, np.int64), np.zeros(2, np.int64)
+    lo, hi = map(int, a.tables.split("-")) if a.tables != "all" else (0, len(B["grasps"]) - 1)
+    held = a.hand != "empty"
     rng, one = np.random.default_rng([a.seed, 5]), np.uint64(1)
     for k in range(lo, hi + 1):
-        F, g = Fine(B, a.step / 1000, a.steps, a.margin, a.folder, a.extra, [k], depth=a.depth, clear=a.clear), A.grasps[k]
-        lift = A.s.TS.CARRY_LIFT
+        F, g = Fine(B, a.step / 1000, a.steps, a.margin, a.folder, a.extra, [k], depth=a.depth, clear=a.clear), A.grasps[k % 32]
+        lift = A.s.TS.CARRY_LIFT if k < 32 else 0
         z, zi = g["position"][2] + lift, A.e.obj_pos("i00")[2] + lift
         n = np.zeros(5, np.int64)
         for _ in range(a.places):
             x, y, nf = rng.uniform(0.1505, 0.6635), rng.uniform(-0.3515, 0.3465), int(rng.integers(50, 200))
-            key, _, mask, hand = A.pose(np.array([x, y, z]), g["R"], nphi=nf, margin=a.margin, item=(x, y, zi))
-            if refused(x, y, a.clear) or not len(key):
+            key, _, mask, hand = A.pose(np.array([x, y, z]), g["R"], nphi=nf, margin=a.margin, item=(x, y, zi) if held else None)
+            if held and refused(x, y, a.clear) or not len(key):
                 continue
             q7 = -np.pi + 2 * np.pi * (key >> 3) / nf
             near = np.zeros(1, np.uint64)
             for c, (cx, cy) in enumerate(boxes.XY):
-                if np.hypot(cx - x, cy - y) < 2 * boxes.R0 + a.margin:
+                if held and np.hypot(cx - x, cy - y) < 2 * boxes.R0 + a.margin:
                     near |= one << np.uint64(c)
             place, step, inside = F.boxes(np.full(len(key), x), np.full(len(key), y), q7)
             assert inside.all()
@@ -66,17 +68,20 @@ if __name__ == "__main__":
             n += [1, len(key), int(shut.sum()), int((wrong != 0).sum()), int((missed != 0).sum())]
         total += n
         m, r = np.zeros(4, np.int64), F.results(0) if a.cuts else None
-        rows = np.flatnonzero(r["kind"] == 0) if a.cuts else []
-        for i in rng.choice(rows, min(a.cuts, len(rows)), replace=False) if len(rows) else []:
+        rows = np.flatnonzero(r["kind"] == 0) if a.cuts else np.zeros(0, int)
+        centre = r["box"][rows] >= len(F.X) * len(F.Y) * a.steps if a.cuts else rows
+        pick = [rng.choice(v, min(a.cuts, len(v)), replace=False) for v in (rows[~centre.astype(bool)], rows[centre.astype(bool)]) if len(v)]
+        for i in np.concatenate(pick) if pick else []:
             place, s = divmod(int(r["box"][i]), a.steps)
-            x, y = F.X[place // len(F.Y)] + rng.uniform(-0.5, 0.5) * F.step, F.Y[place % len(F.Y)] + rng.uniform(-0.5, 0.5) * F.step
+            spot = place - len(F.X) * len(F.Y)                                     # from 0 on: the item exactly at the centre of this cell
+            x, y = boxes.XY[spot] if spot >= 0 else (F.X[place // len(F.Y)] + rng.uniform(-0.5, 0.5) * F.step, F.Y[place % len(F.Y)] + rng.uniform(-0.5, 0.5) * F.step)
             nf = int(rng.integers(900, 1500))
-            key, _, mask, hand = A.pose(np.array([x, y, z]), g["R"], nphi=nf, margin=a.margin, item=(x, y, zi))
+            key, _, mask, hand = A.pose(np.array([x, y, z]), g["R"], nphi=nf, margin=a.margin, item=(x, y, zi) if held else None)
             q7 = -np.pi + 2 * np.pi * (key >> 3) / nf
             here = np.abs((q7 - (-np.pi + 2 * np.pi * s / a.steps) + np.pi) % (2 * np.pi) - np.pi) <= np.pi / a.steps
-            near = np.uint64(sum(1 << c for c, (cx, cy) in enumerate(boxes.XY) if np.hypot(cx - x, cy - y) < 2 * boxes.R0 + a.margin))
+            near = np.uint64(sum(1 << c for c, (cx, cy) in enumerate(boxes.XY) if held and np.hypot(cx - x, cy - y) < 2 * boxes.R0 + a.margin))
             ok = (mask[here] | np.uint64(hand) | near) & r["cells"][i] != 0
-            if refused(x, y, a.clear):                                             # such a state is not allowed, whatever the arm does: the cut may rest on that
+            if held and refused(x, y, a.clear):                                             # such a state is not allowed, whatever the arm does: the cut may rest on that
                 past += [here.sum(), (~ok).sum()]
                 continue
             m += [1, here.any(), here.sum(), (~ok).sum()]

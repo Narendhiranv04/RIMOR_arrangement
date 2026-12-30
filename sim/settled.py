@@ -29,6 +29,7 @@ if __name__ == "__main__":
     ap.add_argument("--limit", type=float, default=300, help="CPU seconds for one plan")
     ap.add_argument("--again", type=int, default=2, help="further plans for a request whose new path fails when it is executed a second time")
     ap.add_argument("--exit", type=float, nargs="+", default=[0.06, 0.045, 0.03])
+    ap.add_argument("--turn", action="store_true", help="relocated items may also be turned outside (sim.turned)")
     ap.add_argument("--out", type=Path, required=True)
     a = ap.parse_args()
     os.nice(15)
@@ -46,6 +47,9 @@ if __name__ == "__main__":
         witness.B = bench(a.tables, a.routes, a.margin, a.inventory, a.limit, cells)
     else:
         witness.init(a.tables, a.margin, a.moves, None, "nominal", a.limit)
+        if a.turn:
+            from .turned import Turning
+            witness.B = Turning(a.tables, a.margin, a.moves, None, "nominal", a.limit)
     B, z = witness.B, np.load(state)
     B.exit, probe = a.exit, B.shelf(cells).e
     for k in replay.STATE:

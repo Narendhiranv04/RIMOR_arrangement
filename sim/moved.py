@@ -12,6 +12,7 @@ import numpy as np
 
 from . import arm
 from .arm import AX, AY, NPHI, Arm
+from .boxes import WIDTH
 from .cover import Cover
 from .reach import BIT, GX, GY, NODE, R0, XY, opening
 
@@ -19,7 +20,8 @@ SHELF = "floor_board", "back_wall", "ceiling", "front_step"
 
 
 class Moved(Arm):
-    def __init__(self, shift=(0, 0, 0), clear=0.003):
+    def __init__(self, shift=(0, 0, 0), clear=0.003, hand="planner"):
+        """hand: as in sim.boxes.bodies."""
         dx, dz, low = self.shift = shift
         self.clear = clear
         real = arm.Shelf
@@ -33,13 +35,17 @@ class Moved(Arm):
                     g = m.geom(n).id
                     assert m.geom_bodyid[g] == 0, n
                     m.geom_pos[g] += [dx, 0, dz - (low if n == "ceiling" else 0)]
+            if hand != "planner":                                                          # the planner's own ceiling, out of the way
+                q = e.static_ck.m.geom("arm_ceiling").id
+                assert e.static_ck.m.geom_bodyid[q] == 0
+                e.static_ck.m.geom_pos[q, 2] += 5
             for g in e._col_ids:
                 e.model.geom_pos[g, 2] += dz
             e.cell_xy = lambda c: np.asarray(at(c)) + [dx, 0]
             return s
         arm.Shelf = shelf
         try:
-            super().__init__()
+            super().__init__(width=WIDTH[hand])
         finally:
             arm.Shelf = real
 
