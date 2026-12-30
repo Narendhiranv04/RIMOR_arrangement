@@ -35,8 +35,9 @@ def install(shelf):
         skip = np.zeros(N, bool)
         if not every and e._focus_i is not None:
             skip[e._focus_i] = True
-        for n in e._excuse:
-            skip[e.obj_index[n]] = True
+        for n in e._excuse:                                                   # names such as item~front come from the held item, not from here
+            if n in e.obj_index:
+                skip[e.obj_index[n]] = True
         if len(cols):
             v = x[:, None, :2] - d.geom_xpos[cols, :2]
             near = (v * v).sum(-1) < (rr[:, None] + col_r + margin) ** 2

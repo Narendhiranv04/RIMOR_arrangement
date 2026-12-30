@@ -20,10 +20,10 @@ SHELF = "floor_board", "back_wall", "ceiling", "front_step"
 
 
 class Moved(Arm):
-    def __init__(self, shift=(0, 0, 0), clear=0.003, hand="planner"):
-        """hand: as in sim.boxes.bodies."""
+    def __init__(self, shift=(0, 0, 0), clear=0.003, hand="planner", gap=None):
+        """hand, gap: as in sim.boxes.bodies."""
         dx, dz, low = self.shift = shift
-        self.clear = clear
+        self.clear, self.gap = clear, -1.0 if gap is None else gap
         real = arm.Shelf
 
         def shelf(*a, **k):
@@ -45,7 +45,7 @@ class Moved(Arm):
             return s
         arm.Shelf = shelf
         try:
-            super().__init__(width=WIDTH[hand])
+            super().__init__(width=WIDTH[hand] if gap is None else 2 * R0 + 2 * gap)
         finally:
             arm.Shelf = real
 
@@ -91,11 +91,11 @@ def build(A, out, margin, count=32):
     """Tables of all grasps of an arm, kept if they were made for the same clearances."""
     for k in range(count):
         f = out / f"t{k:02d}.npz"
-        if f.exists() and np.allclose(np.load(f)["shift"], A.shift) and float(np.load(f)["margin"]) == margin and float(dict(np.load(f)).get("clear", 0.003)) == A.clear:
+        if f.exists() and np.allclose(np.load(f)["shift"], A.shift) and float(np.load(f)["margin"]) == margin and float(dict(np.load(f)).get("clear", 0.003)) == A.clear and float(dict(np.load(f)).get("gap", -1.0)) == getattr(A, "gap", -1.0):
             continue
         s = A.states(k, margin)
         tmp = f.with_suffix(f".{os.getpid()}.tmp.npz")
-        np.savez(tmp, shift=np.array(A.shift), margin=margin, clear=A.clear, **s)
+        np.savez(tmp, shift=np.array(A.shift), margin=margin, clear=A.clear, gap=getattr(A, "gap", -1.0), **s)
         tmp.replace(f)
         print(k, s["first"][-1], flush=True)
 
@@ -105,6 +105,7 @@ if __name__ == "__main__":
     ap.add_argument("--shift", type=float, nargs=3, default=(0, 0, 0))
     ap.add_argument("--margin", type=float, default=0.005)
     ap.add_argument("--clear", type=float, default=0.003, help="least distance to the shelf")
+    ap.add_argument("--gap", type=float, help="opening of the empty hand on each side in mm, in place of the planner's 6")
     ap.add_argument("--draw", type=int, help="shelf number of the comparison in docs/final_protocol.md, part B, in place of --shift and --margin")
     ap.add_argument("--out", type=Path, required=True)
     a = ap.parse_args()
@@ -113,4 +114,4 @@ if __name__ == "__main__":
         print("shelf", a.draw, "shift", a.shift, "margin", a.margin, flush=True)
     os.nice(15)
     a.out.mkdir(parents=True, exist_ok=True)
-    build(Moved(tuple(a.shift), a.clear), a.out, a.margin)
+    build(Moved(tuple(a.shift), a.clear, *(() if a.gap is None else ("empty", a.gap / 1000))), a.out, a.margin)

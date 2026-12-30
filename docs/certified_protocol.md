@@ -55,3 +55,12 @@ An item that the hand reaches disappears at cost 1. Nothing is assumed about how
 For `D` at larger K, N is raised only while a run is expected to take less than 3 CPU hours.
 
 Limits: 48 CPU hours in all, three threads, no GPU. A stopped search is reported as stopped. A layout that survives the boxes is a candidate, not a witness.
+
+## Part G, frozen on 31 December 2026 before any new stocking
+
+Development, three spent stockings (mixed120, hard104, hard103). All requests are judged by the strict tests: contact, drift of untouched items, and the item never coming back over the front edge once it is out. The common failure is the last one: the free arm motion to the handoff swings the item back over the shelf edge.
+
+- **A:** a stored path that is not strict is planned again, up to three times.
+- **B:** the same, and on the way to the handoff the held item must stay 15 mm, or if that finds nothing 8 mm, in front of the shelf. Nothing else differs. `sim.settled --strict --outside 0.015 0.008`.
+
+Test: eight new stockings, mixed132 to mixed135 and hard112 to hard115, 20 items, K = 2, arrangement search and stocking as in the last phase (`sim.realise`). A and B start from the same stocked state. Reported in this order: shelves with all 20 requests strict; shelves with all 20 requests served; strict requests per shelf, A against B, with the shelf as the unit. An inventory that finds no arrangement or is not stocked completely stays in the count as such. No further change after the first result.

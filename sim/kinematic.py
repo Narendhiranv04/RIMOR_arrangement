@@ -111,10 +111,11 @@ def plan(a):
 
 
 class Checker:
-    def __init__(self, cells, opening):
+    def __init__(self, cells, opening, gap=0.006):
+        """opening: of the fingers (m). gap: what the rule of the way in asks for on each side of the item."""
         import mujoco
         from .replay import make
-        self.mj, self.cells = mujoco, cells
+        self.mj, self.cells, self.open, self.gap = mujoco, cells, float(opening), gap
         self.e = e = make(cells).e
         self.m, self.d = m, d = e.model, mujoco.MjData(e.model)
         d.qpos[:] = e.data.qpos
@@ -253,7 +254,7 @@ def legs(C, step, at, last, loading, r):
     """The paths of one step, each with what stands around it, what the open hand comes for and what it holds. Changes `at` (occupied cells). Returns (legs, from, to, kept the rule of the way in)."""
     P = [(k, None if v is None else np.asarray(v)) for k, v in step]
     get = dict(P)
-    legal = abs(float(get["open"]) - (2 * C.r + 0.012)) < 1e-6
+    legal = abs(C.open - (2 * C.r + 2 * C.gap)) < 1e-6
     g, R = C.pose(get["reach"][-1])
     src = min(at, key=lambda c: np.hypot(*(xy_of(c) - g[:2])))
     at.remove(src)
@@ -315,7 +316,10 @@ def check(a):
             r["why"] = "no plan"
             continue
         t0, steps = time.process_time(), steps_of(a.out / f"{key}.npz")
-        C = C or Checker(cells, dict(steps[0])["open"])
+        if a.open is None:
+            assert len({float(dict(p)["open"]) for p in steps}) == 1
+        C = C or (Checker(cells, dict(steps[0])["open"]) if a.open is None else Checker(cells, 0.036 + a.open / 500, a.open / 1000))
+        assert a.open is not None or C.open == float(dict(steps[0])["open"])
         C.worst, C.pieces = {}, 0
         at = [tuple(c) for c in (lay["unload"][int(key[6:]):] if key.startswith("unload") else cells)]
         target = at[0] if key.startswith("unload") else tuple(plans[key]["target"])
@@ -352,6 +356,7 @@ if __name__ == "__main__":
     ap.add_argument("--turn", action="store_true", help="relocated items may also be turned outside (sim.turned)")
     ap.add_argument("--need", type=float, nargs=2, default=(0.005, 0.003), help="plan: clearances to items and shelf that whole paths must keep")
     ap.add_argument("--limit", type=float, default=600)
+    ap.add_argument("--open", type=float, help="check: the same joint paths with the fingers open by this many mm on each side of the item, in place of the stored 6")
     ap.add_argument("--part", type=int, nargs=2, metavar=("I", "N"))
     ap.add_argument("--out", type=Path, required=True)
     a = ap.parse_args()
