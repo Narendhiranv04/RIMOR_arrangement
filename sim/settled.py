@@ -70,6 +70,8 @@ if __name__ == "__main__":
             B.mix = None
             if not steps:
                 row["plans"].append(dict(ok=False, planned=False, time_limit=bool(r.get("time_limit")), error=r.get("error")))
+                if r.get("error"):
+                    raise SystemExit(r["error"])                                 # a fault in the program is not a miss
                 break
             file = a.out / f"r{t[0]}c{t[1]}{f'_{again}' if a.strict else ''}.npz"
             np.savez_compressed(file, **{f"{x}_{y:02d}_{ph}": np.asarray(0.0 if v is None else v, np.float32) for x, plan in enumerate(steps) for y, (ph, v) in enumerate(plan)})

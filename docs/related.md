@@ -1,6 +1,6 @@
 # Nearest work, and what would make our contribution disappear
 
-Read on 29 December 2026: abstracts, and the passages quoted here. "Not found" means not found in these searches.
+First read on 29 December 2026: abstracts, and the passages quoted here. "Not found" means not found in these searches.
 
 | Work | Setting and assumptions | What it does | What it does not do |
 |---|---|---|---|
@@ -17,7 +17,24 @@ Read on 29 December 2026: abstracts, and the passages quoted here. "Not found" m
 
 Added on 30 December after a reviewer named this literature; read: abstract and the passages on the worst case.
 
-**What seems to be new:** the smallest worst-case number of relocations for a given arm, with a limit that holds for continuous motion under stated rules. The parts are known: implicit hitting sets, conservative boxes, monotone conflicts. The combination uses each geometric "no" as a statement about a set of cells, cut down to a smallest set, so that a few thousand of them settle all layouts.
+Added on 31 December 2026 for the removal relaxation and the proofs. Read: abstracts, and the readme of the last entry.
+
+| Work | What it has | What it means for us |
+|---|---|---|
+| Goldwasser and Motwani, [Intractability of assembly sequencing: unit disks in the plane](https://cs.slu.edu/~goldwasser/publications/WADS1997_Abstract.html) (1997) and, with Latombe, [Complexity measures for assembly sequences](https://cs.slu.edu/~goldwasser/publications/IJCGA1999_Abstract.html) (1999) | Removing one given disk from a set of unit disks, others taken away first, as a scheduling problem; near-optimal sequences are hard as well | The question behind `D` for one item in one layout, and its hardness, are **known** in assembly planning. R6 is not new |
+| Srinivasan and Gadh, [Selective disassembly by wave propagation](https://acnpsearch.tweb-dev.unibo.it/singlejournalindex/57077755) (1998) | Fewest removals to reach one part | Same question, for parts that leave for good |
+| Garrett, Lozano-Pérez, Kaelbling, [FFRob](https://arxiv.org/abs/1608.01335) (2016) | Delete relaxation for task and motion planning: in the relaxed problem more and more becomes reachable | The idea "relocated items stop blocking" as an estimate inside a planner is **known**. There it guides a search; it is not a certified limit, and sampled motions decide what is reachable |
+| Hauser, minimum constraint removal, above | Fewest obstacles to remove for one path | Removes without asking whether the obstacle itself can be reached |
+| Tang and Yu, [Optimal clutter removal](https://arxiv.org/abs/1905.13530) (2019) | Order of taking everything away, by dynamic programming | Travel time, all items |
+| Rath, Jindal, Thomas, [Kinematic actionable infeasibility detection](https://arxiv.org/abs/2609.32806) (September 2026) | Certified "no path" for arms with 4 and 5 joints, and which geometry causes it | Closest on "which obstacle is to blame". One scene at a time; not used in a search over scenes |
+| [Prove-or-plan certificates](https://github.com/vichithanh/infeasibility) (code, 2026) | Feasible, infeasible or unknown with a certificate that a second program checks, one with directed rounding; a Panda with 2 to 5 free joints, also in shelves | Certified "no" for a shelf and an arm with independent checkers exists. Its rounding is stricter than ours. No layouts, no count of relocations |
+| Fu et al., [Block rearrangement](https://arxiv.org/abs/2509.01022) (2025) | Searches for one buried block in dense grids | No arm; no worst case over items |
+
+**What is left as ours after this,** in order of weight: (1) a limit on the *worst-case* number of relocations over *all* arrangements of an inventory for a real arm and shelf, for continuous motion; (2) the proof that access alone bounds it, for any carry and any parking place, wherever items are put down, and the use of that to rule out sets of cells; (3) the measured split of the limit into hand and arm. The ingredients of (2) are known one by one. We found no work with (1).
+
+**What would erase it:** a paper that bounds worst-case relocations of an arm over layouts; or a simple planar rule, for example from the hand's outline alone, that gives the same capacities. We test the second ourselves (`sim/hand.py`).
+
+**The same as written before the removal relaxation:** the smallest worst-case number of relocations for a given arm, with a limit that holds for continuous motion under stated rules. The parts are known: implicit hitting sets, conservative boxes, monotone conflicts. The combination uses each geometric "no" as a statement about a set of cells, cut down to a smallest set, so that a few thousand of them settle all layouts.
 
 **The cheapest baselines that could erase it**
 1. Complete route lists, then the search (our own earlier method). If lists on fine boxes are affordable, geometry on demand is only a speed-up.
