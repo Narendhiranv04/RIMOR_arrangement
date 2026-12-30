@@ -5,6 +5,7 @@
 The file holds
   blocks     [a, b, B]: an item cannot get from cell a to b (36: out) while the cells B are occupied. The only statements about geometry.
   conflicts  [t, S]: with the cells S occupied, the item at t cannot leave within K relocations; t = -1: the items in S cannot all be unloaded.
+  removal    if true: a relocated item disappears once the hand can get to it (docs/removal.md). Then blocks with b < 36 are not allowed, and none is used
   tree       a search that shows that every set of N cells contains some S. Numbers in the order of a depth-first walk. At each node the cells `have` are in and `open`
              are undecided. A conflict counts only if S lies in have + open; its rest is S without `have`.
                1 i       the rest of conflict i is one cell: it cannot be taken, so it is no longer open
@@ -43,7 +44,7 @@ def check_blocks(blocks, routes):
             raise Rejected(f"block {a}->{b} {B}: the lists hold a way around it")
 
 
-def judge(blocks):
+def judge(blocks, removal=False):
     """can(a, b, occupied) by the blocks alone, and fails(t, S, K)."""
     no = {}
     for a, b, B in blocks:
@@ -56,6 +57,8 @@ def judge(blocks):
             return True
         if not k:
             return False
+        if removal:
+            return any(o >> x & 1 and can(x, OUT, s & ~(1 << x)) and leaves(t, s & ~(1 << x), k - 1) for x in range(36))
         for x in range(36):
             if not o >> x & 1 or k == 1 and not can(t, OUT, o & ~(1 << x)):    # with one move left, taking x away altogether must open the way
                 continue
@@ -137,7 +140,7 @@ def check_tree(tree, conflicts, n, cells=36):
 
 
 def digest(p):
-    return hashlib.sha256(json.dumps([p[k] for k in ("items", "moves", "blocks", "conflicts", "tree")]).encode()).hexdigest()[:16]
+    return hashlib.sha256(json.dumps([p[k] for k in ("items", "moves", "blocks", "conflicts", "tree")] + ["removal"] * bool(p.get("removal"))).encode()).hexdigest()[:16]
 
 
 def check(p, routes=None):
@@ -146,7 +149,11 @@ def check(p, routes=None):
         raise Rejected("the content does not match its hash")
     if routes is not None:
         check_blocks(p["blocks"], routes)
-    _, fails = judge(p["blocks"])
+    removal = bool(p.get("removal"))
+    for a, b, B in p["blocks"]:
+        if not (0 <= a < 36 and 0 <= b <= 36 and all(0 <= c < 36 for c in B)) or a in B or b in B or removal and b != OUT:
+            raise Rejected(f"block {a}->{b} is not valid")
+    _, fails = judge(p["blocks"], removal)
     nodes, used = check_tree(p["tree"], p["conflicts"], p["items"])
     for i in used:
         t, S = p["conflicts"][i]

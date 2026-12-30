@@ -27,6 +27,8 @@ def main():
     ap.add_argument("--clear", type=float, default=0.003, help="least distance to the shelf")
     ap.add_argument("--turn", action="store_true", help="a relocated item may also be taken out, turned outside and put back")
     ap.add_argument("--hand", choices=boxes.WIDTH, default="planner", help="sim.boxes.bodies. empty: only the hand's way to an item and away from it counts; the item may be carried in any way")
+    ap.add_argument("--removal", action="store_true", help="a relocated item disappears once the hand can get to it (docs/removal.md): a limit for every carry and every place it may go to. Implies --hand empty")
+    ap.add_argument("--learn", nargs="*", default=[], help=".pkl files of the same boxes: their blocks for the way to the front are taken over")
     ap.add_argument("--grid", required=True, help="folder of sim.moved with the same clearances")
     ap.add_argument("--folder", default="boxes", help="stored box tables")
     ap.add_argument("--level", type=float, nargs=3, default=(3.75, 128, 2), metavar=("MM", "STEPS", "EXTRA"))
@@ -35,14 +37,27 @@ def main():
     ap.add_argument("--seconds", type=float, default=14000)
     ap.add_argument("--out", required=True, help="start of the file names")
     a = ap.parse_args()
+    if a.removal:
+        a.hand = "empty"
     mm, steps, extra = a.level
     fine = Fine(boxes.bodies(a.hand), mm / 1000, int(steps), a.margin, a.folder, int(extra), clear=a.clear, depth=a.depth)
     layers = Layers([fine], front=a.turn or a.hand == "empty")
     M = cover(a.grid, a.margin)
     M.outer(layers)
+    M.gone(a.removal)
     conflicts, last = {}, [time.time()]
     Path(a.out).parent.mkdir(parents=True, exist_ok=True)
-    rule = f"{1000 * a.margin:g} mm to items, {1000 * a.clear:g} mm to the shelf, {'item carried in any way' if a.hand == 'empty' else 'turning outside allowed' if a.turn else 'inside only'}, hand: {a.hand}, continuous motion, boxes {mm:g} mm, {int(steps)} steps, up to {a.depth} halvings"
+    rule = f"{1000 * a.margin:g} mm to items, {1000 * a.clear:g} mm to the shelf, {'relocated items disappear' if a.removal else 'item carried in any way' if a.hand == 'empty' else 'turning outside allowed' if a.turn else 'inside only'}, hand: {a.hand}, continuous motion, boxes {mm:g} mm, {int(steps)} steps, up to {a.depth} halvings"
+
+    for f in a.learn:
+        with open(f, "rb") as g:
+            old, _, no = pickle.load(g)
+        same = lambda r: (r.split(", ")[:2], r.split("hand: ")[1])
+        if same(old) != same(rule):
+            raise SystemExit(f"{f} belongs to other boxes: {old}")
+        for (x, y), blocks in no.items():
+            for b in blocks if y == 36 else ():
+                M.learn(x, y, b)
 
     def store(file):
         with open(f"{file}.tmp", "wb") as f:
@@ -73,7 +88,7 @@ def main():
         if status != "none":
             break
         proof = f"{a.out}_{a.moves}_{n}.json.gz"
-        write_proof(M, a.moves, n, conflicts, proof, about=dict(rule=rule, model="docs/cover.md"))
+        write_proof(M, a.moves, n, conflicts, proof, about=dict(rule=rule, model="docs/removal.md" if a.removal else "docs/cover.md"), gone=a.removal)
         print(proof, "accepted:", check(read(proof)), flush=True)
 
 

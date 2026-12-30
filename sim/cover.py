@@ -55,6 +55,10 @@ class Cover:
         self.beyond = layers
         self.L.cover_outer(self.m, C.cast(layers.L.fine_layers_ask, C.c_void_p), layers.l)
 
+    def gone(self, on=True):
+        """The removal relaxation (docs/removal.md): a relocated item disappears as soon as the hand can get to it. Weaker than any rule about where it goes."""
+        self.L.cover_gone(self.m, int(on))
+
     def can(self, a, b, o):
         return bool(self.L.cover_can(self.m, a, b, U(o)))
 
@@ -134,7 +138,7 @@ def decide(M, k, n, conflicts=None, seconds=3600, load=True, seed=0, log=None, e
     return "stopped", 0, dict(turns=turns, conflicts=len(conflicts), **M.stats())
 
 
-def blocks_for(no, conflicts, k):
+def blocks_for(no, conflicts, k, gone=False):
     """A small set of the known blocks from which all conflicts follow: for every question that a conflict asks, one block that answers it, those already taken first."""
     taken, table = {}, {}
     for (a, b), Bs in no.items():
@@ -159,6 +163,10 @@ def blocks_for(no, conflicts, k):
         for x in cells_of(o):
             if k == 1 and why(t, OUT, o & ~(1 << x)):
                 continue
+            if gone:
+                if why(x, OUT, s & ~(1 << x)) or k > 1 and fails(t, s & ~(1 << x), k - 1):
+                    continue
+                return False
             for c in cells_of(ALL & ~s):
                 n = o & ~(1 << x) | 1 << c
                 if why(x, c, s & ~(1 << x)) or k == 1 and why(t, OUT, n):
@@ -172,7 +180,7 @@ def blocks_for(no, conflicts, k):
     return [[a, b, cells_of(B)] for (a, b), Bs in sorted(taken.items()) for B in Bs]
 
 
-def write_proof(M, k, n, conflicts, file, rounds=6, about=None, seconds=600):
+def write_proof(M, k, n, conflicts, file, rounds=6, about=None, seconds=600, gone=False):
     """Search again with only the conflicts that the last search used, a few times, and write the smallest proof (sim/proof.py)."""
     import gzip
     import json
@@ -190,7 +198,7 @@ def write_proof(M, k, n, conflicts, file, rounds=6, about=None, seconds=600):
         keep = [keep[j] for j in sorted(used)]
     keep = best[0]
     tree = min((t for t in (M.tree([s for t, s in keep], n, seed=i) for i in range(3)) if t is not None), key=len)
-    p = dict(items=n, moves=k, blocks=blocks_for(M.lists(), keep, k), conflicts=[[t, cells_of(s)] for t, s in keep], tree=tree.tolist(), **(about or {}))
+    p = dict(items=n, moves=k, blocks=blocks_for(M.lists(), keep, k, gone), conflicts=[[t, cells_of(s)] for t, s in keep], tree=tree.tolist(), **(dict(removal=True) if gone else {}), **(about or {}))
     p["digest"] = digest(p)
     with gzip.open(file, "wt") as f:
         json.dump(p, f)

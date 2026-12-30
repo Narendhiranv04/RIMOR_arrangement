@@ -23,6 +23,7 @@ struct Table {
 struct Model {
   std::vector<B> way[N][N + 1]; bool listed = false;      // instead of tables: complete lists of ways (sim.routes)
   std::vector<Table> t; std::vector<B> yes[N][N + 1], no[N][N + 1];
+  bool gone = false;                                      // a relocated item disappears once the hand can get to it: only ways to the front are asked
   int64_t asked = 0, floods = 0, hits = 0; double spent = 0;
   int (*outer)(void*, int, int, B, B*) = nullptr; void* with = nullptr;      // asked before the tables' "no" is believed (sim/native/fine.cc)
   std::vector<Q> free, got; std::vector<int32_t> todo; std::vector<uint8_t> in;
@@ -124,6 +125,11 @@ static bool within(Model& M, int t, B s, int k) {
     return false;
   };
   if (!clear(clear, s, k)) return false;
+  if (M.gone) {                                           // docs/removal.md: others that can be reached go, one after the other
+    B must = s & ~bit(t); if (k == 1) for (B b : M.no[t][OUT]) if ((b & s) == b) { must = b; break; }      // the last one has to be in the way
+    EACH(o, must) if (can(M, o, OUT, s) && within(M, t, s & ~bit(o), k - 1)) return true;
+    return false;
+  }
   EACH(o, s & ~bit(t)) {
     if (k == 1 && !can(M, t, OUT, s & ~bit(o))) continue;
     EACH(c, ALL & ~s) {
@@ -148,6 +154,7 @@ void cover_table(Model* m, int nx, int ny, int nf, const int32_t* first, const u
 }
 void cover_ways(Model* m, int a, int b, const B* u, int n) { m->listed = true; for (int i = 0; i < n; i++) m->way[a][b].push_back(u[i] & ~bit(a)); }
 void cover_outer(Model* m, int (*f)(void*, int, int, B, B*), void* with) { m->outer = f; m->with = with; }
+void cover_gone(Model* m, int on) { m->gone = on; }
 int cover_can(Model* m, int a, int b, B O) { return can(*m, a, b, O); }
 int cover_ask(Model* m, int a, int b, B O) { return ask(*m, a, b, O & ~bit(a), nullptr); }
 int cover_within(Model* m, int t, B s, int k) { return within(*m, t, s, k); }

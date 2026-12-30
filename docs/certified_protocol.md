@@ -1,0 +1,57 @@
+# Protocol: one model for both sides of "20 cylinders need 2"
+
+Fixed on 31 December 2026, before the comparisons below were run. Changes made later are listed at the end with their reason.
+
+## Question
+
+A layout `A` puts `N` identical cylinders on a 6 × 6 shelf, each at the centre of its own cell. Every request starts from a copy of `A`. The cost of a request is the number of moves of other items before the wanted one is out. `K*(N)` is the smallest worst cost over loadable layouts.
+
+1. Is `K*(20) = 2` for **one** stated model, with the lower and the upper limit both in it?
+2. How much of the capacity does the open hand alone explain, without the arm?
+
+## The removal relaxation
+
+`P(t, S)`: the empty open hand may reach the item at `t` from the front while all other items of `S` stand. "Not decided" counts as yes.
+
+    D(t, S, 0) = P(t, S)
+    D(t, S, k) = P(t, S)  or  some x in S, x ≠ t, with P(x, S) and D(t, S − x, k − 1)
+
+An item that the hand reaches disappears at cost 1. Nothing is assumed about how it is carried, where it is put or how the hand leaves it.
+
+## Assumptions of each statement
+
+| | Lower limit from `D` (new) | Lower limit under rule I (last phase) | Lists of motions | Kinematic witness (new) | Simulation |
+|---|---|---|---|---|---|
+| Items at the start | exactly at cell centres | same | same | same | cell centres, or as the arm stocked them |
+| Where a relocated item ends | anywhere, also outside the shelf | exactly at a free cell centre | cell centre | exactly at a free cell centre | where it comes to rest |
+| Untouched items | stand still | same | same | same | may move up to 4 mm |
+| Way to an item | from `x ≤ 0.21` m to the cell centre: one of 16 directions, level, one of 2 heights or 25 mm above | same | same, on a grid | the same, checked between samples | as planned, executed |
+| Way out after setting down | not used | same as the way in | same | the same, checked | executed |
+| Carry | not used | not used | planner's rule | planner's rule, checked | executed |
+| Opening of the fingers | item + 6 mm on each side on the way in | same | same | same | commanded |
+| Clearances | 5 mm to items, 3 mm to the shelf (primary); 6 / 5 mm separate | same | same | at least 5 / 3 mm | contact up to 0.5 mm accepted |
+| Items as obstacles | upright cylinders as tall as the space (nothing passes over) | same | same | same | real height |
+| Joints | planner's limits (docs/cover.md) | same | same | same | same |
+| Ceiling | the shelf's own | same | the planner's low one | the planner's low one, which is stricter | same |
+| Wanted item moved first | not allowed | not allowed | not allowed | does not happen | does not happen |
+| Numbers | double precision with 0.05 mm allowance | same | exact on the lists | double precision | simulation |
+
+**What must be included in what.** A lower limit transfers to a motion only if the motion is in its model. So a witness counts for the upper side only if all of its ways to an item satisfy the third column block above. Rule I with destinations is inside `D`: every plan under rule I is a plan of `D`. Rule II is not inside rule I, nor the other way round. `D` contains the ways in of both, if the hand is open to at least the stated width on the way in.
+
+**What could break `D`.** Pushing an untouched item aside; taking two items at once; tilting the hand; passing over an item; coming with fingers less open; a layout off the cell centres; moving the wanted item to another cell first.
+
+## Steps and gates
+
+| Step | Test | Gate |
+|---|---|---|
+| A | Audit of the 20-item proof of the last phase | any failed check stops the use of that proof |
+| B | `D` at N = 20, K = 1, 5/3 mm: search, proof file without destinations, plain check, second check of all ways | closes: this is the lower limit used for question 1. Does not close: name the layout, decide whether the boxes or the relaxation are too loose |
+| C | Witness for 20 items, K = 2, in the same model: positions exact, loading and all requests, clearance between samples checked | complete: question 1 is answered "yes" for the model. Else: interval |
+| D | Hand only: the arm's links and joints are left out, everything else stays. K = 0 and 1 around the known sizes | excludes 20 at K = 1: holds for every arm with this hand. Does not: which cells differ |
+| E | One factor at a time: opening of the fingers 4, 6 (nominal) and 8 mm on each side | bounds and lists for each; execution only if cost allows |
+| F | A second arm, Franka Panda, with the same hand and shelf; its base is placed by one rule fixed beforehand: the same reach centre as the xArm7. Grid and execution only, no continuous limit | runs only if B to D are finished within budget |
+| G | Recount of the 12 stocked shelves; one simple change of the exit, tried on old cases, then tested on fresh stockings | frozen before the fresh stockings |
+
+For `D` at larger K, N is raised only while a run is expected to take less than 3 CPU hours.
+
+Limits: 48 CPU hours in all, three threads, no GPU. A stopped search is reported as stopped. A layout that survives the boxes is a candidate, not a witness.
