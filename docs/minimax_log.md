@@ -39,3 +39,17 @@ A review of this phase then found that the proofs count the fingers as open duri
 | Is that proof right? | Blocks computed again by other code | The first one was not: a program error. Found by the recheck, fixed, run again |
 
 Tried and dropped: a proof for K = 2 (about 20 rounds an hour), 5 and 3 mm with 12 halvings for 16 items (exact fits stay open), free turns outside (the hand tips).
+
+31 December 2026, [certified limits](certified_review.md):
+
+| Question | Test | Outcome |
+|---|---|---|
+| Does a limit need to know where items can be parked? | Relocated items vanish once the hand reaches them | No. 20 items at K = 1 stay impossible, with a quarter of the geometric facts, and limits for K = 2, 3, 4 come for a few CPU minutes each |
+| Can the limits be reached? | Joint paths checked as continuous motion, exact positions | 15, 19, 22 and 24 items for K = 0 to 3, against limits of 16, 19, 23 and 26 |
+| Is the hand the bottleneck? | Hand alone in the plane, from both sides; then parts of the arm added | No: 24 and 25 items for the hand alone |
+| Does the opening of the fingers matter? | 4, 6, 8 mm | Not for the limits. For single motions, yes |
+| Another arm? | Panda with the same hand, grid only | 14 and 20 (removal) instead of 15 and 19 |
+| What does the proof hang on? | Hand may stop beside the centre | On the exact stop. The grid with stops up to 2 mm beside gives the same numbers |
+| Why do stocked shelves fail strict tests? | Item kept in front of the shelf on its way to the handoff | 68 to 123 of 160 strict requests on new stockings, still no perfect shelf |
+
+Tried and dropped: clearance 0 (out of memory at 45 GB), items up to 1.8 mm off their centres (21 items stay open), proving 23 items at K = 2.

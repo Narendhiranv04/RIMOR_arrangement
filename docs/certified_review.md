@@ -28,7 +28,7 @@ Both columns in the middle are for 5 mm to items and 3 mm to the shelf. From 19 
 
 **On a shelf that the arm stocked itself** a request that fails can now nearly always be planned again, but no shelf is perfect. On eight new stockings with mixed items, one change of the exit raised the requests that pass every strict test from 68 to 123 of 160, better on every shelf. Not one shelf passes them all. [More](#on-stocked-shelves)
 
-**Is it a paper?** @@PAPER@@
+**Is it a paper?** the theory and the measurements are a solid core for RA-L, but not enough as they stand. The limit rests on an exact stop, there is one arm with a proof, and there is no real robot. [What is new](#what-is-new-and-what-is-not)
 
 ## The theorem and what it assumes
 
