@@ -1,6 +1,7 @@
 """A proof that no layout of N identical items works within K relocations, and an independent check of it. Plain Python, nothing shared with the search.
 
   python -m sim.proof check proof.json.gz [--routes strict5.json]          (exit code 0: accepted)
+  python -m sim.proof short proof.json.gz --out small.json.gz              the same without the tree, which is most of the file. check then finds a tree again (native/cover.cc) and checks that one
 
 The file holds
   blocks     [a, b, B]: an item cannot get from cell a to b (36: out) while the cells B are occupied. The only statements about geometry.
@@ -173,6 +174,18 @@ def claims(rule):
                 gap=get(r"open ([\d.]+) mm"), off=get(r"up to ([\d.]+) mm off", 0.0))
 
 
+def planted(p):
+    """A file without its tree: search for one from the conflicts in the file. It is checked like any other, so nothing depends on how it was found."""
+    if p.get("digest") != digest(p):
+        raise Rejected("the content does not match its hash")
+    from .cover import Cover
+    tree = Cover().tree([sum(1 << c for c in S) for _, S in p["conflicts"]], p["items"])
+    if tree is None:
+        raise Rejected("no tree found from these conflicts")
+    p = dict(p, tree=tree.tolist())
+    return dict(p, digest=digest(p))
+
+
 def read(file):
     with gzip.open(file, "rt") as f:
         return json.load(f)
@@ -180,12 +193,21 @@ def read(file):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("do", choices=("check",))
+    ap.add_argument("do", choices=("check", "short"))
     ap.add_argument("file")
+    ap.add_argument("--out")
     ap.add_argument("--routes")
     a = ap.parse_args()
+    p = read(a.file)
+    if a.do == "short":
+        check(p)
+        p["tree"] = None
+        p["digest"] = digest(p)
+        with gzip.open(a.out, "wt") as f:
+            json.dump(p, f)
+        sys.exit()
     try:
-        print("accepted:", check(read(a.file), json.load(open(a.routes))["routes"] if a.routes else None))
+        print("accepted:", check(planted(p) if p["tree"] is None else p, json.load(open(a.routes))["routes"] if a.routes else None))
     except Rejected as e:
         print("REJECTED:", e)
         sys.exit(1)

@@ -83,6 +83,8 @@ def plan(a):
         p = first(B.plan(s, f"i{cells.index(left[0]):02d}", left[0], witness.bits(CELLS.index(x) for x in left[1:])), left, True, True)
         return p and [p["plan"]], None if p else (left[0], None, B.why[-12:])
     jobs = [("unload%02d" % n, None, n) for n in range(len(cells))] + [("r%dc%d" % c, c, None) for c in cells]
+    if a.stop:
+        jobs = sorted(jobs, key=lambda j: (j[1] is None, -lay.get("least", {}).get("%d,%d" % j[1], 0) if j[1] else 0))
     for key, target, n in jobs:
         if key in done:
             continue
@@ -108,6 +110,8 @@ def plan(a):
         log.write(json.dumps(dict(key=key, target=target, moves=seq if steps else None, ok=bool(steps), tried=tried, cpu_s=round(time.process_time() - t0, 1))) + "\n")
         log.flush()
         print(key, "ok" if steps else "NO PLAN", seq if steps else tried[-1:], round(time.process_time() - t0), "s", flush=True)
+        if a.stop and not steps:
+            raise SystemExit("stopped at the first request without a plan, which proves nothing about it")
 
 
 class Checker:
@@ -354,6 +358,7 @@ if __name__ == "__main__":
     ap.add_argument("--margin", type=float, default=0.005)
     ap.add_argument("--clear", type=float, default=0.003)
     ap.add_argument("--turn", action="store_true", help="relocated items may also be turned outside (sim.turned)")
+    ap.add_argument("--stop", action="store_true", help="plan: end at the first request without a plan; the items with the most relocations come first, loading last")
     ap.add_argument("--need", type=float, nargs=2, default=(0.005, 0.003), help="plan: clearances to items and shelf that whole paths must keep")
     ap.add_argument("--limit", type=float, default=600)
     ap.add_argument("--open", type=float, help="check: the same joint paths with the fingers open by this many mm on each side of the item, in place of the stored 6")
