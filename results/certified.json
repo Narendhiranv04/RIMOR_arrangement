@@ -1,5 +1,5 @@
 {
- "note": "Public summary of docs/certified_review.md. Cells are [row from the front, column]. Limits hold under the rules in docs/removal.md only: exact cell centres, exact stop of the hand, double precision.",
+ "note": "Public summary of docs/certified_review.md. Cells are [row from the front, column]. Limits hold under the rules in docs/removal.md only: items at exact cell centres, each proof with its own stop of the hand, double precision.",
  "theorem": {
   "items": 20,
   "least_worst_case_relocations": 2,
@@ -7,6 +7,7 @@
    5,
    3
   ],
+  "hand_stops_within_mm": 0.5,
   "lower": "removal_1_20.json.gz",
   "upper": "witnesses.20"
  },
@@ -493,6 +494,126 @@
    "digest": "e7fca609c7da3ff4",
    "logic_checked": true,
    "geometry_asked_again": false
+  },
+  {
+   "file": "en0.5_0_17.json.gz",
+   "excluded_items": 17,
+   "relocations": 0,
+   "conditions": "5 mm to items, 3 mm to the shelf, relocated items disappear, hand: empty, continuous motion, boxes 3.75 mm, 128 steps, up to 6 halvings and 20 at the items, hand stops up to 0.5 mm beside the centre",
+   "blocks": 683,
+   "conflicts": 683,
+   "nodes": 55102,
+   "digest": "5aecea407c75e6ff",
+   "logic_checked": true,
+   "geometry_asked_again": true
+  },
+  {
+   "file": "en0.5_1_20.json.gz",
+   "excluded_items": 20,
+   "relocations": 1,
+   "conditions": "5 mm to items, 3 mm to the shelf, relocated items disappear, hand: empty, continuous motion, boxes 3.75 mm, 128 steps, up to 6 halvings and 20 at the items, hand stops up to 0.5 mm beside the centre",
+   "blocks": 5420,
+   "conflicts": 5262,
+   "nodes": 1351969,
+   "digest": "791b2fff359919bf",
+   "logic_checked": true,
+   "geometry_asked_again": true
+  },
+  {
+   "file": "en0.5_2_24.json.gz",
+   "excluded_items": 24,
+   "relocations": 2,
+   "conditions": "5 mm to items, 3 mm to the shelf, relocated items disappear, hand: empty, continuous motion, boxes 3.75 mm, 128 steps, up to 6 halvings and 20 at the items, hand stops up to 0.5 mm beside the centre",
+   "blocks": 5782,
+   "conflicts": 4987,
+   "nodes": 1641221,
+   "digest": "c9b77d966fde2a62",
+   "logic_checked": true,
+   "geometry_asked_again": true
+  },
+  {
+   "file": "en0.5_3_27.json.gz",
+   "excluded_items": 27,
+   "relocations": 3,
+   "conditions": "5 mm to items, 3 mm to the shelf, relocated items disappear, hand: empty, continuous motion, boxes 3.75 mm, 128 steps, up to 6 halvings and 20 at the items, hand stops up to 0.5 mm beside the centre",
+   "blocks": 5026,
+   "conflicts": 3089,
+   "nodes": 749951,
+   "digest": "74097f630e6b3b6f",
+   "logic_checked": true,
+   "geometry_asked_again": true
+  },
+  {
+   "file": "en0.5_4_29.json.gz",
+   "excluded_items": 29,
+   "relocations": 4,
+   "conditions": "5 mm to items, 3 mm to the shelf, relocated items disappear, hand: empty, continuous motion, boxes 3.75 mm, 128 steps, up to 6 halvings and 20 at the items, hand stops up to 0.5 mm beside the centre",
+   "blocks": 4195,
+   "conflicts": 2004,
+   "nodes": 278725,
+   "digest": "1bfb6f8cc5268030",
+   "logic_checked": true,
+   "geometry_asked_again": true
+  },
+  {
+   "file": "en45b_1_20.json.gz",
+   "excluded_items": 20,
+   "relocations": 1,
+   "conditions": "4.5 mm to items, 2.5 mm to the shelf, relocated items disappear, hand: empty, continuous motion, boxes 3.75 mm, 128 steps, up to 6 halvings and 20 at the items, hand stops up to 0.25 mm beside the centre",
+   "blocks": 5387,
+   "conflicts": 5150,
+   "nodes": 1284748,
+   "digest": "49c31ed2209af951",
+   "logic_checked": true,
+   "geometry_asked_again": true
+  },
+  {
+   "file": "en6_1_20.json.gz",
+   "excluded_items": 20,
+   "relocations": 1,
+   "conditions": "6 mm to items, 5 mm to the shelf, relocated items disappear, hand: empty, continuous motion, boxes 3.75 mm, 128 steps, up to 6 halvings and 20 at the items, hand stops up to 1 mm beside the centre",
+   "blocks": 5246,
+   "conflicts": 5034,
+   "nodes": 1277772,
+   "digest": "9d6df28904c63e72",
+   "logic_checked": true,
+   "geometry_asked_again": true
+  },
+  {
+   "file": "en6_2_24.json.gz",
+   "excluded_items": 24,
+   "relocations": 2,
+   "conditions": "6 mm to items, 5 mm to the shelf, relocated items disappear, hand: empty, continuous motion, boxes 3.75 mm, 128 steps, up to 6 halvings and 20 at the items, hand stops up to 1 mm beside the centre",
+   "blocks": 5537,
+   "conflicts": 4723,
+   "nodes": 1652803,
+   "digest": "93c67a88509ffffe",
+   "logic_checked": true,
+   "geometry_asked_again": true
+  },
+  {
+   "file": "en6_3_27.json.gz",
+   "excluded_items": 27,
+   "relocations": 3,
+   "conditions": "6 mm to items, 5 mm to the shelf, relocated items disappear, hand: empty, continuous motion, boxes 3.75 mm, 128 steps, up to 6 halvings and 20 at the items, hand stops up to 1 mm beside the centre",
+   "blocks": 4871,
+   "conflicts": 3019,
+   "nodes": 755761,
+   "digest": "c11843a7e3273fd6",
+   "logic_checked": true,
+   "geometry_asked_again": true
+  },
+  {
+   "file": "en6_4_29.json.gz",
+   "excluded_items": 29,
+   "relocations": 4,
+   "conditions": "6 mm to items, 5 mm to the shelf, relocated items disappear, hand: empty, continuous motion, boxes 3.75 mm, 128 steps, up to 6 halvings and 20 at the items, hand stops up to 1 mm beside the centre",
+   "blocks": 4127,
+   "conflicts": 1967,
+   "nodes": 277609,
+   "digest": "68549edfaf68882d",
+   "logic_checked": true,
+   "geometry_asked_again": true
   },
   {
    "file": "gap4_0_17.json.gz",
@@ -985,13 +1106,109 @@
    "digest": "410cafda70cfc0a0",
    "logic_checked": true,
    "geometry_asked_again": true
+  },
+  {
+   "file": "st0.25_1_21.json.gz",
+   "excluded_items": 21,
+   "relocations": 1,
+   "conditions": "5 mm to items, 3 mm to the shelf, relocated items disappear, hand: empty, continuous motion, boxes 3.75 mm, 128 steps, up to 6 halvings, hand stops up to 0.25 mm beside the centre",
+   "blocks": 3652,
+   "conflicts": 2836,
+   "nodes": 838241,
+   "digest": "3177e055cd132fec",
+   "logic_checked": true,
+   "geometry_asked_again": false
+  },
+  {
+   "file": "st0.25_1_22.json.gz",
+   "excluded_items": 22,
+   "relocations": 1,
+   "conditions": "5 mm to items, 3 mm to the shelf, relocated items disappear, hand: empty, continuous motion, boxes 3.75 mm, 128 steps, up to 6 halvings, hand stops up to 0.25 mm beside the centre",
+   "blocks": 2507,
+   "conflicts": 1599,
+   "nodes": 477657,
+   "digest": "7daa0d6d253b0628",
+   "logic_checked": true,
+   "geometry_asked_again": false
+  },
+  {
+   "file": "st0.5_1_21.json.gz",
+   "excluded_items": 21,
+   "relocations": 1,
+   "conditions": "5 mm to items, 3 mm to the shelf, relocated items disappear, hand: empty, continuous motion, boxes 3.75 mm, 128 steps, up to 6 halvings, hand stops up to 0.5 mm beside the centre",
+   "blocks": 3840,
+   "conflicts": 3084,
+   "nodes": 913643,
+   "digest": "e044f4d9428b1fb2",
+   "logic_checked": true,
+   "geometry_asked_again": true
+  },
+  {
+   "file": "st0.5_1_22.json.gz",
+   "excluded_items": 22,
+   "relocations": 1,
+   "conditions": "5 mm to items, 3 mm to the shelf, relocated items disappear, hand: empty, continuous motion, boxes 3.75 mm, 128 steps, up to 6 halvings, hand stops up to 0.5 mm beside the centre",
+   "blocks": 2689,
+   "conflicts": 1774,
+   "nodes": 514274,
+   "digest": "1910e068232d37ec",
+   "logic_checked": true,
+   "geometry_asked_again": false
+  },
+  {
+   "file": "st1_1_21.json.gz",
+   "excluded_items": 21,
+   "relocations": 1,
+   "conditions": "5 mm to items, 3 mm to the shelf, relocated items disappear, hand: empty, continuous motion, boxes 3.75 mm, 128 steps, up to 6 halvings, hand stops up to 1 mm beside the centre",
+   "blocks": 3841,
+   "conflicts": 3079,
+   "nodes": 947891,
+   "digest": "704fc612677ac7a3",
+   "logic_checked": true,
+   "geometry_asked_again": true
+  },
+  {
+   "file": "st1_1_22.json.gz",
+   "excluded_items": 22,
+   "relocations": 1,
+   "conditions": "5 mm to items, 3 mm to the shelf, relocated items disappear, hand: empty, continuous motion, boxes 3.75 mm, 128 steps, up to 6 halvings, hand stops up to 1 mm beside the centre",
+   "blocks": 2678,
+   "conflicts": 1751,
+   "nodes": 508989,
+   "digest": "e48d96ae6ed5f80e",
+   "logic_checked": true,
+   "geometry_asked_again": false
+  },
+  {
+   "file": "tol10w_1_21.json.gz",
+   "excluded_items": 21,
+   "relocations": 1,
+   "conditions": "7 mm to items, 5 mm to the shelf, relocated items disappear, hand: empty, continuous motion, boxes 3.75 mm, 128 steps, up to 6 halvings, items up to 1 mm off",
+   "blocks": 3940,
+   "conflicts": 3840,
+   "nodes": 945962,
+   "digest": "2e9bd6871ed864ee",
+   "logic_checked": true,
+   "geometry_asked_again": true
+  },
+  {
+   "file": "tol10w_1_22.json.gz",
+   "excluded_items": 22,
+   "relocations": 1,
+   "conditions": "7 mm to items, 5 mm to the shelf, relocated items disappear, hand: empty, continuous motion, boxes 3.75 mm, 128 steps, up to 6 halvings, items up to 1 mm off",
+   "blocks": 2659,
+   "conflicts": 1988,
+   "nodes": 605473,
+   "digest": "c9aea308d0298501",
+   "logic_checked": true,
+   "geometry_asked_again": false
   }
  ],
  "public_proofs": {
-  "removal_1_20.json.gz": "ca1a6c546af96777dd0cb9ff4f5d5999118ced141d601c31520aed30a898fbcf",
-  "removal_2_24.json.gz": "5b7fe44681ab3786916217b5e18526aad60f500d0b927cd5c6e55e6e27808934",
-  "removal_3_27.json.gz": "9f005e9d1dd7bafcab2197714080e46fe7df1ab6433703995445ac245b775d28",
-  "removal_4_29.json.gz": "ad4d52cd892879fdab5976d1c816c1cd9ce11308ed4e52f92d33f2e0364ee34c",
+  "removal_1_20.json.gz": "0a5d250d03c7c7bbdd4cd2dbdf165e3f2e173fc488073761c3e30bb3ba25ad6e",
+  "removal_2_24.json.gz": "133efb03627be10cb19a91751d9ab017f06ee26a6aa3b9672452826e2fbe4b39",
+  "removal_3_27.json.gz": "662d65a366cca3c3ecc0e6d6bc7bba19f18519cbe5cdac766ffda1998fbd565d",
+  "removal_4_29.json.gz": "0e7a2a235b2f879ac1c4a1f92b48b2fff8a80af7975bf2b5e36c40c5d01b5348",
   "hand_0_25.json.gz": "b46a295ea6f7328bddc3fd33ab53278959939cdb7e4f49e647b5548cb458803f",
   "hand_1_26.json.gz": "a3cad6178962c5373947c76abb803de4c30f9858db1179540610d20b16734aa5",
   "hand_outline.json": "8fecf1335e1c56dd8ee021ae0a2f778d124ae246a99054d4987aa9e38225e2a3"
@@ -3483,7 +3700,175 @@
   }
  ],
  "stop_beside_centre": {
-  "pending": true
+  "rule": "the hand may stop anywhere in a square of this half width around the centre of the item",
+  "at_5_3_mm": [
+   {
+    "stop_mm": 0,
+    "at_most": {
+     "0": 16,
+     "1": 19,
+     "2": 23,
+     "3": 26,
+     "4": 28
+    }
+   },
+   {
+    "stop_mm": 0.5,
+    "at_most": {
+     "0": 16,
+     "1": 19,
+     "2": 23,
+     "3": 26,
+     "4": 28
+    }
+   },
+   {
+    "stop_mm": 1,
+    "at_most": {
+     "1": 20
+    }
+   },
+   {
+    "stop_mm": "any place in the box, about 1.9",
+    "at_most": {},
+    "undecided": {
+     "1": 22
+    }
+   }
+  ],
+  "at_6_5_mm": [
+   {
+    "stop_mm": 1,
+    "at_most": {
+     "1": 19,
+     "2": 23,
+     "3": 26,
+     "4": 28
+    }
+   },
+   {
+    "stop_mm": "any place in the box, about 1.9",
+    "at_most": {
+     "1": 20
+    }
+   }
+  ],
+  "surviving_arrangement_1mm": [
+   [
+    0,
+    0
+   ],
+   [
+    0,
+    1
+   ],
+   [
+    0,
+    4
+   ],
+   [
+    0,
+    5
+   ],
+   [
+    1,
+    0
+   ],
+   [
+    1,
+    4
+   ],
+   [
+    1,
+    5
+   ],
+   [
+    2,
+    0
+   ],
+   [
+    2,
+    5
+   ],
+   [
+    3,
+    0
+   ],
+   [
+    3,
+    1
+   ],
+   [
+    3,
+    4
+   ],
+   [
+    3,
+    5
+   ],
+   [
+    4,
+    3
+   ],
+   [
+    5,
+    0
+   ],
+   [
+    5,
+    1
+   ],
+   [
+    5,
+    2
+   ],
+   [
+    5,
+    3
+   ],
+   [
+    5,
+    4
+   ],
+   [
+    5,
+    5
+   ]
+  ],
+  "deciding_motion": {
+   "item": [
+    5,
+    4
+   ],
+   "after_taking": [
+    5,
+    5
+   ],
+   "too_near": "link 3 to the front edge of the floor board",
+   "best_clearance_mm": {
+    "0": 1.53,
+    "0.25": 1.88,
+    "0.5": 2.24,
+    "1": 2.94
+   },
+   "scope": "sampled, eight directions of the offset"
+  },
+  "grid_2mm": "this arrangement passes the removal test with 1 relocation; the deciding motion on grids of 5 mm / 1 degree and 2.5 mm / 0.5 degree, the others on 5 mm / 5 degrees. Finite grids, no carrying",
+  "at_4_5_2_5_mm": [
+   {
+    "stop_mm": 0.25,
+    "at_most": {
+     "1": 19
+    }
+   },
+   {
+    "stop_mm": 0.5,
+    "at_most": {},
+    "undecided": {
+     "1": 20
+    }
+   }
+  ]
  },
  "second_arm": {
   "scope": "finite grid only",

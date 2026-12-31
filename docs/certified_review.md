@@ -47,7 +47,7 @@ Both columns in the middle are for 5 mm to items and 3 mm to the shelf. From 19 
 | Physics | none | none |
 | Numbers | double precision, 0.05 mm allowance, not formally verified | double precision |
 
-**One small mismatch.** The lower limit speaks about an exactly level hand. The joint paths deviate by at most 0.03° in tilt and direction and 0.1 mm in height. The clearances of the proof have 0.05 mm of allowance; an argument that covers these deviations as well is missing.
+**One small mismatch.** The lower limit speaks about an exactly level hand. The joint paths deviate by at most 0.03° in tilt and direction and 0.1 mm in height. The clearances of the proof have 0.05 mm of allowance; the proof also holds with half a millimetre less (below), which is more than these deviations move the hand. For links 3 to 5 no such bound was worked out.
 
 **Two more differences.** While an item is carried, the closed fingers come as near as 4 mm to other items, not 5. The lower limit does not look at the carry, so it holds for this too. And the fingers open and close at the item with at least 7 mm to other items, checked at nine openings.
 
@@ -67,7 +67,7 @@ Both columns in the middle are for 5 mm to items and 3 mm to the shelf. From 19 
 - **At 2 mm the method no longer gives 19, for K = 1 at 5 and 3 mm.** Two searches together show that this arrangement then passes the removal test: for 19 items one on the arm's grid, with nine stops up to 2 mm beside the centre; for the deciding item, which fails on that grid, a finer one with a stop 1.5 mm beside the centre in x and in y. Both are finite grids. The first alone still gives 19 as its largest number. Whether the arm could really serve these 20 with 1, with carrying and putting down, is open. Other K and 6 and 5 mm were not tried.
 - The same proofs cover items that stand off their cell centres, up to 0.5 mm at 5.5 and 3 mm and up to 1 mm at 7 and 5 mm ([R5](removal.md#statements)), if the hand stops exactly at the item where it really stands. The two tolerances share one budget: they do not add.
 
-@@NEAR@@
+**How much the clearances matter.** With 4.5 mm to items and 2.5 mm to the shelf, 20 items stay impossible with 1 relocation for stops up to 0.25 mm beside the centre (5,387 facts, asked again as well). At 0.5 mm the same arrangement survives. So the result does not sit on the edge of 5 and 3 mm, but it needs a real distance to the shelf: with the hand exactly at the centre the elbow has only 1.5 mm, so for a rule of 1.5 mm or less this one obstacle is gone.
 
 **What else would break the lower limit:** pushing an untouched item aside, taking two at once, tilting the hand, passing over an item, or a hand less open.
 
@@ -129,7 +129,7 @@ A Franka Panda with the same gripper, shelf, clearances and grid. Its shoulder s
 | What | How | Result |
 |---|---|---|
 | Logic of every proof | `sim.proof`, plain Python, no code shared with the search | all accepted |
-| Ways through the boxes, 5/3 and 6/5 mm, ablations, openings | `sim.recheck`: asks every block again over 64 grasps with other code | 19 decisive proofs, no way found |
+| Ways through the boxes, 5/3 and 6/5 mm, stops of the hand, ablations, openings | `sim.recheck`: asks every block again over 64 grasps with other code | 32 decisive proofs, no way found |
 | Single boxes | `sim.single`: 635 boxes proved again by intervals from the source geometry, near ends, joint limits and grazing contacts | 624 confirmed, 11 undecided, none contradicted |
 | Hand alone | `checks/hand_blocks.py`: other squares, polygons instead of distances, other labelling | 6 proofs, passed |
 | Public proof of 16 items, without its search tree | `checks/exclude.py` and the integer program solver HiGHS | at most 15, both |
@@ -148,9 +148,9 @@ A Franka Panda with the same gripper, shelf, clearances and grid. Its shoulder s
 - the loading path between handoff and shelf was not checked and came to 2.77 mm of the ceiling: now checked, 11 of 242 paths planned again, all pass;
 - wrong words about closed fingers, about "every arm", about the wrist and the Panda: changed.
 
-@@REVIEW2@@
+**Second and third check by the same reviewer.** The second went through the corrections and sampled all 242 joint paths of the six witnesses densely: all hold. It showed that a first run "within 0.5 mm" had in truth allowed 1.9 mm; that led to the runs in the table above. The third looked at those runs. Own inverse kinematics and distances, for 324,000 statements about stops picked at random, 9,900 of them searched closely: no counterexample, the nearest 0.43 mm short. That is sampling, not proof. The same for the elbow at the shelf edge. No fact from one stop size had slipped into another. Wrong were several sentences: that the limits fail at 2 mm for every K, that one search had shown it, and that the ablations share the 0.5 mm. They are corrected.
 
-**Tests.** @@TESTS@@ **Cost.** @@COST@@
+**Tests.** On the final code: 19 cheap tests and checks, the test of the removal relaxation, the refusals (now also for a wrong stop) and all public proofs pass. New boxes for stops of 0.5 and 1 mm: 724,000 states that the planner accepts, none in a box called shut; 35,500 facts about items, none contradicted. Three witnesses checked again (19, 20 and 24 items). Executed again in simulation with contact: 20 of 20 requests with at most 2 relocations, 19 of 19 with at most 1, and one stocked shelf (mixed132) with the same 20 served and 15 strict as before. By the strict tests of the stocked shelves, 6 of those 20 and 9 of those 19 requests would pass: they were planned before the exit change. **Cost.** About 38 of 48 CPU hours, all runs, failed ones and reviews included; at most three processes on one core each; largest memory 42 GB; no GPU.
 
 ## On stocked shelves
 
@@ -198,6 +198,7 @@ A plans every request again whose stored path is not strict; B does the same wit
 
 - **Hand that stops 1 to 2 mm beside the centre.** The proofs end at 0.5 mm (5 and 3 mm) and 1 mm (6 and 5 mm). A real hand with this much play is not that exact without sensing.
 - 16 items at K = 0, 23 at K = 2, 25 and 26 at K = 3: neither excluded nor reached. The smallest missing fact for 16 is one arrangement: with rows from the front `XX..XX / XX..XX / X....X / .....X / XX..X. / ..X..X`, its items survive the boxes.
+- Clearances below 4.5 and 2.5 mm.
 - 11 boxes near the front edge of the shelf, in the independent test of single boxes, stayed undecided. No allowed state was found in the one that was searched longest.
 - Clearance 0: stopped at 45 GB of memory. So nothing is known about how much of the limit comes from the 5 and 3 mm.
 - Second arm: no continuous proof, no execution. No real robot.
