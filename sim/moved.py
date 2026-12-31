@@ -23,6 +23,7 @@ class Moved(Arm):
     def __init__(self, shift=(0, 0, 0), clear=0.003, hand="planner", gap=None):
         """hand, gap: as in sim.boxes.bodies."""
         dx, dz, low = self.shift = shift
+        self.beside = (0.0, 0.0)
         self.clear, self.gap = clear, -1.0 if gap is None else gap
         real = arm.Shelf
 
@@ -50,21 +51,23 @@ class Moved(Arm):
             arm.Shelf = real
 
     def states(self, k, margin):
-        """Every clear state of one grasp on the grid of sim.arm, in the coordinates of the original shelf."""
+        """Every clear state of one grasp on the grid of sim.arm, in the coordinates of the original shelf. With `beside` the hand is that far from the grid point and holds the item off
+        its middle; the grid point is where the item is, so at a cell the hand stops beside the centre of the item."""
         g, (dx, dz, _) = self.grasps[k], self.shift
         lift = self.s.TS.CARRY_LIFT
         z, zi = g["position"][2] + lift + dz, self.e.obj_pos("i00")[2] + lift + dz
         first, K, M, H = [0], [], [], []
+        ox, oy = self.beside
         for x in AX:
             for y in AY:
-                a, _, c, h = self.pose(np.array([x + dx, y, z]), g["R"], margin=margin, item=(x + dx, y, zi))
+                a, _, c, h = self.pose(np.array([x + dx + ox, y + oy, z]), g["R"], margin=margin, item=(x + dx, y, zi))
                 K.append(a), M.append(c), H.append(h), first.append(first[-1] + len(a))
         return dict(first=np.array(first, np.int32), key=np.concatenate(K), mask=np.concatenate(M), hand=np.array(H, np.uint64))
 
 
-def cover(folder, margin, postures=True):
-    """A Cover on these states. postures: neighbours are joined only within one of the arm's eight postures; else in any (more ways)."""
-    M, (goal, fit) = Cover(), opening(True)
+def cover(folder, margin, postures=True, into=None):
+    """A Cover on these states. into: add them to this one, as further ways. postures: neighbours are joined only within one of the arm's eight postures; else in any (more ways)."""
+    M, (goal, fit) = into or Cover(), opening(True)
     item = np.zeros(GX.size, np.uint64)
     for k, (x, y) in enumerate(XY):
         item |= np.where(np.hypot(GX - x, GY - y).ravel() < 2 * R0 + margin, np.uint64(BIT[k]), np.uint64(0))
@@ -91,11 +94,12 @@ def build(A, out, margin, count=32):
     """Tables of all grasps of an arm, kept if they were made for the same clearances."""
     for k in range(count):
         f = out / f"t{k:02d}.npz"
-        if f.exists() and np.allclose(np.load(f)["shift"], A.shift) and float(np.load(f)["margin"]) == margin and float(dict(np.load(f)).get("clear", 0.003)) == A.clear and float(dict(np.load(f)).get("gap", -1.0)) == getattr(A, "gap", -1.0):
+        if f.exists() and np.allclose(np.load(f)["shift"], A.shift) and float(np.load(f)["margin"]) == margin and float(dict(np.load(f)).get("clear", 0.003)) == A.clear and float(dict(np.load(f)).get("gap", -1.0)) == getattr(A, "gap", -1.0) \
+                and np.allclose(dict(np.load(f)).get("beside", (0, 0)), A.beside):
             continue
         s = A.states(k, margin)
         tmp = f.with_suffix(f".{os.getpid()}.tmp.npz")
-        np.savez(tmp, shift=np.array(A.shift), margin=margin, clear=A.clear, gap=getattr(A, "gap", -1.0), **s)
+        np.savez(tmp, shift=np.array(A.shift), margin=margin, clear=A.clear, gap=getattr(A, "gap", -1.0), beside=np.array(A.beside), **s)
         tmp.replace(f)
         print(k, s["first"][-1], flush=True)
 
@@ -106,6 +110,7 @@ if __name__ == "__main__":
     ap.add_argument("--margin", type=float, default=0.005)
     ap.add_argument("--clear", type=float, default=0.003, help="least distance to the shelf")
     ap.add_argument("--gap", type=float, help="opening of the empty hand on each side in mm, in place of the planner's 6")
+    ap.add_argument("--beside", type=float, nargs=2, default=(0, 0), metavar=("X", "Y"), help="mm: the hand stops this far from the centre of the item it takes, and holds it so")
     ap.add_argument("--draw", type=int, help="shelf number of the comparison in docs/final_protocol.md, part B, in place of --shift and --margin")
     ap.add_argument("--out", type=Path, required=True)
     a = ap.parse_args()
@@ -114,4 +119,6 @@ if __name__ == "__main__":
         print("shelf", a.draw, "shift", a.shift, "margin", a.margin, flush=True)
     os.nice(15)
     a.out.mkdir(parents=True, exist_ok=True)
-    build(Moved(tuple(a.shift), a.clear, *(() if a.gap is None else ("empty", a.gap / 1000))), a.out, a.margin)
+    A = Moved(tuple(a.shift), a.clear, *(() if a.gap is None else ("empty", a.gap / 1000)))
+    A.beside = tuple(v / 1000 for v in a.beside)
+    build(A, a.out, a.margin)

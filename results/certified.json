@@ -1,0 +1,3806 @@
+{
+ "note": "Public summary of docs/certified_review.md. Cells are [row from the front, column]. Limits hold under the rules in docs/removal.md only: exact cell centres, exact stop of the hand, double precision.",
+ "theorem": {
+  "items": 20,
+  "least_worst_case_relocations": 2,
+  "clearance_mm": [
+   5,
+   3
+  ],
+  "lower": "removal_1_20.json.gz",
+  "upper": "witnesses.20"
+ },
+ "capacity": [
+  {
+   "K": 0,
+   "proved_at_most": 16,
+   "reached": 15
+  },
+  {
+   "K": 1,
+   "proved_at_most": 19,
+   "reached": 19
+  },
+  {
+   "K": 2,
+   "proved_at_most": 23,
+   "reached": 22
+  },
+  {
+   "K": 3,
+   "proved_at_most": 26,
+   "reached": 24
+  },
+  {
+   "K": 4,
+   "proved_at_most": 28,
+   "reached": 24
+  }
+ ],
+ "proofs": [
+  {
+   "file": "ab1_0_17.json.gz",
+   "excluded_items": 17,
+   "relocations": 0,
+   "conditions": "5 mm to items, 3 mm to the shelf, relocated items disappear, hand: empty, continuous motion, boxes 3.75 mm, 128 steps, up to 6 halvings, left out: 1",
+   "blocks": 814,
+   "conflicts": 814,
+   "nodes": 69924,
+   "digest": "247d6c0f8e6b32e4",
+   "logic_checked": true,
+   "geometry_asked_again": true
+  },
+  {
+   "file": "ab1_0_18.json.gz",
+   "excluded_items": 18,
+   "relocations": 0,
+   "conditions": "5 mm to items, 3 mm to the shelf, relocated items disappear, hand: empty, continuous motion, boxes 3.75 mm, 128 steps, up to 6 halvings, left out: 1",
+   "blocks": 535,
+   "conflicts": 535,
+   "nodes": 45612,
+   "digest": "12da87351d84bb5c",
+   "logic_checked": true,
+   "geometry_asked_again": false
+  },
+  {
+   "file": "ab1_0_19.json.gz",
+   "excluded_items": 19,
+   "relocations": 0,
+   "conditions": "5 mm to items, 3 mm to the shelf, relocated items disappear, hand: empty, continuous motion, boxes 3.75 mm, 128 steps, up to 6 halvings, left out: 1",
+   "blocks": 374,
+   "conflicts": 374,
+   "nodes": 27825,
+   "digest": "8c89c112738dc0a9",
+   "logic_checked": true,
+   "geometry_asked_again": false
+  },
+  {
+   "file": "ab1_0_20.json.gz",
+   "excluded_items": 20,
+   "relocations": 0,
+   "conditions": "5 mm to items, 3 mm to the shelf, relocated items disappear, hand: empty, continuous motion, boxes 3.75 mm, 128 steps, up to 6 halvings, left out: 1",
+   "blocks": 270,
+   "conflicts": 270,
+   "nodes": 18120,
+   "digest": "a8efbce3866c9e27",
+   "logic_checked": true,
+   "geometry_asked_again": false
+  },
+  {
+   "file": "ab1_0_21.json.gz",
+   "excluded_items": 21,
+   "relocations": 0,
+   "conditions": "5 mm to items, 3 mm to the shelf, relocated items disappear, hand: empty, continuous motion, boxes 3.75 mm, 128 steps, up to 6 halvings, left out: 1",
+   "blocks": 204,
+   "conflicts": 204,
+   "nodes": 9119,
+   "digest": "0a9a6374ef5c7896",
+   "logic_checked": true,
+   "geometry_asked_again": false
+  },
+  {
+   "file": "ab1_0_22.json.gz",
+   "excluded_items": 22,
+   "relocations": 0,
+   "conditions": "5 mm to items, 3 mm to the shelf, relocated items disappear, hand: empty, continuous motion, boxes 3.75 mm, 128 steps, up to 6 halvings, left out: 1",
+   "blocks": 152,
+   "conflicts": 152,
+   "nodes": 5173,
+   "digest": "2b53ec33a86d2603",
+   "logic_checked": true,
+   "geometry_asked_again": false
+  },
+  {
+   "file": "ab1_0_23.json.gz",
+   "excluded_items": 23,
+   "relocations": 0,
+   "conditions": "5 mm to items, 3 mm to the shelf, relocated items disappear, hand: empty, continuous motion, boxes 3.75 mm, 128 steps, up to 6 halvings, left out: 1",
+   "blocks": 118,
+   "conflicts": 118,
+   "nodes": 2673,
+   "digest": "549ce2f09a9d2a55",
+   "logic_checked": true,
+   "geometry_asked_again": false
+  },
+  {
+   "file": "ab1_0_24.json.gz",
+   "excluded_items": 24,
+   "relocations": 0,
+   "conditions": "5 mm to items, 3 mm to the shelf, relocated items disappear, hand: empty, continuous motion, boxes 3.75 mm, 128 steps, up to 6 halvings, left out: 1",
+   "blocks": 94,
+   "conflicts": 94,
+   "nodes": 1424,
+   "digest": "8c17dd298b863573",
+   "logic_checked": true,
+   "geometry_asked_again": false
+  },
+  {
+   "file": "ab1_0_25.json.gz",
+   "excluded_items": 25,
+   "relocations": 0,
+   "conditions": "5 mm to items, 3 mm to the shelf, relocated items disappear, hand: empty, continuous motion, boxes 3.75 mm, 128 steps, up to 6 halvings, left out: 1",
+   "blocks": 70,
+   "conflicts": 70,
+   "nodes": 1196,
+   "digest": "1a227b04b01018e2",
+   "logic_checked": true,
+   "geometry_asked_again": false
+  },
+  {
+   "file": "ab1_1_21.json.gz",
+   "excluded_items": 21,
+   "relocations": 1,
+   "conditions": "5 mm to items, 3 mm to the shelf, relocated items disappear, hand: empty, continuous motion, boxes 3.75 mm, 128 steps, up to 6 halvings, left out: 1",
+   "blocks": 3907,
+   "conflicts": 4343,
+   "nodes": 892188,
+   "digest": "837acc457d05f7b0",
+   "logic_checked": true,
+   "geometry_asked_again": true
+  },
+  {
+   "file": "ab1_1_22.json.gz",
+   "excluded_items": 22,
+   "relocations": 1,
+   "conditions": "5 mm to items, 3 mm to the shelf, relocated items disappear, hand: empty, continuous motion, boxes 3.75 mm, 128 steps, up to 6 halvings, left out: 1",
+   "blocks": 2632,
+   "conflicts": 2192,
+   "nodes": 524696,
+   "digest": "1ff8dec11a272aa8",
+   "logic_checked": true,
+   "geometry_asked_again": false
+  },
+  {
+   "file": "ab1_1_23.json.gz",
+   "excluded_items": 23,
+   "relocations": 1,
+   "conditions": "5 mm to items, 3 mm to the shelf, relocated items disappear, hand: empty, continuous motion, boxes 3.75 mm, 128 steps, up to 6 halvings, left out: 1",
+   "blocks": 1816,
+   "conflicts": 1242,
+   "nodes": 248365,
+   "digest": "690a906db6caaded",
+   "logic_checked": true,
+   "geometry_asked_again": false
+  },
+  {
+   "file": "ab1_1_24.json.gz",
+   "excluded_items": 24,
+   "relocations": 1,
+   "conditions": "5 mm to items, 3 mm to the shelf, relocated items disappear, hand: empty, continuous motion, boxes 3.75 mm, 128 steps, up to 6 halvings, left out: 1",
+   "blocks": 1241,
+   "conflicts": 718,
+   "nodes": 141130,
+   "digest": "b03e756a3730b8f5",
+   "logic_checked": true,
+   "geometry_asked_again": false
+  },
+  {
+   "file": "ab1_1_25.json.gz",
+   "excluded_items": 25,
+   "relocations": 1,
+   "conditions": "5 mm to items, 3 mm to the shelf, relocated items disappear, hand: empty, continuous motion, boxes 3.75 mm, 128 steps, up to 6 halvings, left out: 1",
+   "blocks": 867,
+   "conflicts": 442,
+   "nodes": 69678,
+   "digest": "9f4f386b2110ab7b",
+   "logic_checked": true,
+   "geometry_asked_again": false
+  },
+  {
+   "file": "ab1_1_26.json.gz",
+   "excluded_items": 26,
+   "relocations": 1,
+   "conditions": "5 mm to items, 3 mm to the shelf, relocated items disappear, hand: empty, continuous motion, boxes 3.75 mm, 128 steps, up to 6 halvings, left out: 1",
+   "blocks": 646,
+   "conflicts": 287,
+   "nodes": 31548,
+   "digest": "d4c72ed5f2ab10e9",
+   "logic_checked": true,
+   "geometry_asked_again": false
+  },
+  {
+   "file": "ab3_0_18.json.gz",
+   "excluded_items": 18,
+   "relocations": 0,
+   "conditions": "5 mm to items, 3 mm to the shelf, relocated items disappear, hand: empty, continuous motion, boxes 3.75 mm, 128 steps, up to 6 halvings, left out: 3",
+   "blocks": 914,
+   "conflicts": 914,
+   "nodes": 78827,
+   "digest": "6cb9afc504aa5ae9",
+   "logic_checked": true,
+   "geometry_asked_again": true
+  },
+  {
+   "file": "ab3_0_19.json.gz",
+   "excluded_items": 19,
+   "relocations": 0,
+   "conditions": "5 mm to items, 3 mm to the shelf, relocated items disappear, hand: empty, continuous motion, boxes 3.75 mm, 128 steps, up to 6 halvings, left out: 3",
+   "blocks": 590,
+   "conflicts": 590,
+   "nodes": 45999,
+   "digest": "694dea43c0326a4b",
+   "logic_checked": true,
+   "geometry_asked_again": false
+  },
+  {
+   "file": "ab3_0_20.json.gz",
+   "excluded_items": 20,
+   "relocations": 0,
+   "conditions": "5 mm to items, 3 mm to the shelf, relocated items disappear, hand: empty, continuous motion, boxes 3.75 mm, 128 steps, up to 6 halvings, left out: 3",
+   "blocks": 398,
+   "conflicts": 398,
+   "nodes": 35801,
+   "digest": "942c76e0a7606ea6",
+   "logic_checked": true,
+   "geometry_asked_again": false
+  },
+  {
+   "file": "ab3_0_21.json.gz",
+   "excluded_items": 21,
+   "relocations": 0,
+   "conditions": "5 mm to items, 3 mm to the shelf, relocated items disappear, hand: empty, continuous motion, boxes 3.75 mm, 128 steps, up to 6 halvings, left out: 3",
+   "blocks": 298,
+   "conflicts": 298,
+   "nodes": 18182,
+   "digest": "5310182f7d662424",
+   "logic_checked": true,
+   "geometry_asked_again": false
+  },
+  {
+   "file": "ab3_0_22.json.gz",
+   "excluded_items": 22,
+   "relocations": 0,
+   "conditions": "5 mm to items, 3 mm to the shelf, relocated items disappear, hand: empty, continuous motion, boxes 3.75 mm, 128 steps, up to 6 halvings, left out: 3",
+   "blocks": 219,
+   "conflicts": 219,
+   "nodes": 13513,
+   "digest": "a785b35baf61ba2b",
+   "logic_checked": true,
+   "geometry_asked_again": false
+  },
+  {
+   "file": "ab3_0_23.json.gz",
+   "excluded_items": 23,
+   "relocations": 0,
+   "conditions": "5 mm to items, 3 mm to the shelf, relocated items disappear, hand: empty, continuous motion, boxes 3.75 mm, 128 steps, up to 6 halvings, left out: 3",
+   "blocks": 163,
+   "conflicts": 163,
+   "nodes": 8597,
+   "digest": "562563c56b62725c",
+   "logic_checked": true,
+   "geometry_asked_again": false
+  },
+  {
+   "file": "ab3_0_24.json.gz",
+   "excluded_items": 24,
+   "relocations": 0,
+   "conditions": "5 mm to items, 3 mm to the shelf, relocated items disappear, hand: empty, continuous motion, boxes 3.75 mm, 128 steps, up to 6 halvings, left out: 3",
+   "blocks": 118,
+   "conflicts": 118,
+   "nodes": 5131,
+   "digest": "19fed8140d4064f1",
+   "logic_checked": true,
+   "geometry_asked_again": false
+  },
+  {
+   "file": "ab3_0_25.json.gz",
+   "excluded_items": 25,
+   "relocations": 0,
+   "conditions": "5 mm to items, 3 mm to the shelf, relocated items disappear, hand: empty, continuous motion, boxes 3.75 mm, 128 steps, up to 6 halvings, left out: 3",
+   "blocks": 94,
+   "conflicts": 94,
+   "nodes": 2411,
+   "digest": "665430d777ac1731",
+   "logic_checked": true,
+   "geometry_asked_again": false
+  },
+  {
+   "file": "ab3_1_22.json.gz",
+   "excluded_items": 22,
+   "relocations": 1,
+   "conditions": "5 mm to items, 3 mm to the shelf, relocated items disappear, hand: empty, continuous motion, boxes 3.75 mm, 128 steps, up to 6 halvings, left out: 3",
+   "blocks": 4365,
+   "conflicts": 4157,
+   "nodes": 1133310,
+   "digest": "3fe8f63876133eb2",
+   "logic_checked": true,
+   "geometry_asked_again": true
+  },
+  {
+   "file": "ab3_1_23.json.gz",
+   "excluded_items": 23,
+   "relocations": 1,
+   "conditions": "5 mm to items, 3 mm to the shelf, relocated items disappear, hand: empty, continuous motion, boxes 3.75 mm, 128 steps, up to 6 halvings, left out: 3",
+   "blocks": 2855,
+   "conflicts": 2117,
+   "nodes": 612875,
+   "digest": "abc15e2ea6943b3d",
+   "logic_checked": true,
+   "geometry_asked_again": false
+  },
+  {
+   "file": "ab3_1_24.json.gz",
+   "excluded_items": 24,
+   "relocations": 1,
+   "conditions": "5 mm to items, 3 mm to the shelf, relocated items disappear, hand: empty, continuous motion, boxes 3.75 mm, 128 steps, up to 6 halvings, left out: 3",
+   "blocks": 1912,
+   "conflicts": 1174,
+   "nodes": 316420,
+   "digest": "2a4dba8152d1c1f0",
+   "logic_checked": true,
+   "geometry_asked_again": false
+  },
+  {
+   "file": "ab3_1_25.json.gz",
+   "excluded_items": 25,
+   "relocations": 1,
+   "conditions": "5 mm to items, 3 mm to the shelf, relocated items disappear, hand: empty, continuous motion, boxes 3.75 mm, 128 steps, up to 6 halvings, left out: 3",
+   "blocks": 1329,
+   "conflicts": 667,
+   "nodes": 164985,
+   "digest": "07cb33d89dfc4656",
+   "logic_checked": true,
+   "geometry_asked_again": false
+  },
+  {
+   "file": "ab3_1_26.json.gz",
+   "excluded_items": 26,
+   "relocations": 1,
+   "conditions": "5 mm to items, 3 mm to the shelf, relocated items disappear, hand: empty, continuous motion, boxes 3.75 mm, 128 steps, up to 6 halvings, left out: 3",
+   "blocks": 900,
+   "conflicts": 415,
+   "nodes": 62045,
+   "digest": "f78db617f63c1e68",
+   "logic_checked": true,
+   "geometry_asked_again": false
+  },
+  {
+   "file": "ab4_0_20.json.gz",
+   "excluded_items": 20,
+   "relocations": 0,
+   "conditions": "5 mm to items, 3 mm to the shelf, relocated items disappear, hand: empty, continuous motion, boxes 3.75 mm, 128 steps, up to 6 halvings, left out: 4",
+   "blocks": 708,
+   "conflicts": 708,
+   "nodes": 71794,
+   "digest": "0521300520183ca8",
+   "logic_checked": true,
+   "geometry_asked_again": true
+  },
+  {
+   "file": "ab4_0_21.json.gz",
+   "excluded_items": 21,
+   "relocations": 0,
+   "conditions": "5 mm to items, 3 mm to the shelf, relocated items disappear, hand: empty, continuous motion, boxes 3.75 mm, 128 steps, up to 6 halvings, left out: 4",
+   "blocks": 468,
+   "conflicts": 468,
+   "nodes": 42552,
+   "digest": "b8980353c6725b0c",
+   "logic_checked": true,
+   "geometry_asked_again": false
+  },
+  {
+   "file": "ab4_0_22.json.gz",
+   "excluded_items": 22,
+   "relocations": 0,
+   "conditions": "5 mm to items, 3 mm to the shelf, relocated items disappear, hand: empty, continuous motion, boxes 3.75 mm, 128 steps, up to 6 halvings, left out: 4",
+   "blocks": 328,
+   "conflicts": 328,
+   "nodes": 22036,
+   "digest": "65b6103f0af8da26",
+   "logic_checked": true,
+   "geometry_asked_again": false
+  },
+  {
+   "file": "ab4_0_23.json.gz",
+   "excluded_items": 23,
+   "relocations": 0,
+   "conditions": "5 mm to items, 3 mm to the shelf, relocated items disappear, hand: empty, continuous motion, boxes 3.75 mm, 128 steps, up to 6 halvings, left out: 4",
+   "blocks": 223,
+   "conflicts": 223,
+   "nodes": 14625,
+   "digest": "58b73417fe24851d",
+   "logic_checked": true,
+   "geometry_asked_again": false
+  },
+  {
+   "file": "ab4_0_24.json.gz",
+   "excluded_items": 24,
+   "relocations": 0,
+   "conditions": "5 mm to items, 3 mm to the shelf, relocated items disappear, hand: empty, continuous motion, boxes 3.75 mm, 128 steps, up to 6 halvings, left out: 4",
+   "blocks": 161,
+   "conflicts": 161,
+   "nodes": 8745,
+   "digest": "2f870b3c9e325eeb",
+   "logic_checked": true,
+   "geometry_asked_again": false
+  },
+  {
+   "file": "ab4_0_25.json.gz",
+   "excluded_items": 25,
+   "relocations": 0,
+   "conditions": "5 mm to items, 3 mm to the shelf, relocated items disappear, hand: empty, continuous motion, boxes 3.75 mm, 128 steps, up to 6 halvings, left out: 4",
+   "blocks": 132,
+   "conflicts": 132,
+   "nodes": 3622,
+   "digest": "3920a73a2f958d10",
+   "logic_checked": true,
+   "geometry_asked_again": false
+  },
+  {
+   "file": "ab4_1_23.json.gz",
+   "excluded_items": 23,
+   "relocations": 1,
+   "conditions": "5 mm to items, 3 mm to the shelf, relocated items disappear, hand: empty, continuous motion, boxes 3.75 mm, 128 steps, up to 6 halvings, left out: 4",
+   "blocks": 4995,
+   "conflicts": 4325,
+   "nodes": 1545904,
+   "digest": "14d008e56a14a6ac",
+   "logic_checked": true,
+   "geometry_asked_again": true
+  },
+  {
+   "file": "ab4_1_24.json.gz",
+   "excluded_items": 24,
+   "relocations": 1,
+   "conditions": "5 mm to items, 3 mm to the shelf, relocated items disappear, hand: empty, continuous motion, boxes 3.75 mm, 128 steps, up to 6 halvings, left out: 4",
+   "blocks": 3202,
+   "conflicts": 2094,
+   "nodes": 801896,
+   "digest": "9c5af9204347bfca",
+   "logic_checked": true,
+   "geometry_asked_again": false
+  },
+  {
+   "file": "ab4_1_25.json.gz",
+   "excluded_items": 25,
+   "relocations": 1,
+   "conditions": "5 mm to items, 3 mm to the shelf, relocated items disappear, hand: empty, continuous motion, boxes 3.75 mm, 128 steps, up to 6 halvings, left out: 4",
+   "blocks": 2144,
+   "conflicts": 1178,
+   "nodes": 351779,
+   "digest": "78025a9c7dd15436",
+   "logic_checked": true,
+   "geometry_asked_again": false
+  },
+  {
+   "file": "ab4_1_26.json.gz",
+   "excluded_items": 26,
+   "relocations": 1,
+   "conditions": "5 mm to items, 3 mm to the shelf, relocated items disappear, hand: empty, continuous motion, boxes 3.75 mm, 128 steps, up to 6 halvings, left out: 4",
+   "blocks": 1375,
+   "conflicts": 657,
+   "nodes": 151824,
+   "digest": "e7fca609c7da3ff4",
+   "logic_checked": true,
+   "geometry_asked_again": false
+  },
+  {
+   "file": "gap4_0_17.json.gz",
+   "excluded_items": 17,
+   "relocations": 0,
+   "conditions": "5 mm to items, 3 mm to the shelf, relocated items disappear, hand: empty, continuous motion, boxes 3.75 mm, 128 steps, up to 6 halvings, open 4 mm",
+   "blocks": 693,
+   "conflicts": 693,
+   "nodes": 54067,
+   "digest": "8599b1e1d44155b2",
+   "logic_checked": true,
+   "geometry_asked_again": true
+  },
+  {
+   "file": "gap4_0_18.json.gz",
+   "excluded_items": 18,
+   "relocations": 0,
+   "conditions": "5 mm to items, 3 mm to the shelf, relocated items disappear, hand: empty, continuous motion, boxes 3.75 mm, 128 steps, up to 6 halvings, open 4 mm",
+   "blocks": 460,
+   "conflicts": 460,
+   "nodes": 43468,
+   "digest": "548cd47180e2f1e9",
+   "logic_checked": true,
+   "geometry_asked_again": false
+  },
+  {
+   "file": "gap4_0_19.json.gz",
+   "excluded_items": 19,
+   "relocations": 0,
+   "conditions": "5 mm to items, 3 mm to the shelf, relocated items disappear, hand: empty, continuous motion, boxes 3.75 mm, 128 steps, up to 6 halvings, open 4 mm",
+   "blocks": 357,
+   "conflicts": 357,
+   "nodes": 23305,
+   "digest": "4a1d41c924209a9a",
+   "logic_checked": true,
+   "geometry_asked_again": false
+  },
+  {
+   "file": "gap4_1_20.json.gz",
+   "excluded_items": 20,
+   "relocations": 1,
+   "conditions": "5 mm to items, 3 mm to the shelf, relocated items disappear, hand: empty, continuous motion, boxes 3.75 mm, 128 steps, up to 6 halvings, open 4 mm",
+   "blocks": 5264,
+   "conflicts": 5122,
+   "nodes": 1273340,
+   "digest": "c81ef57e770f9848",
+   "logic_checked": true,
+   "geometry_asked_again": true
+  },
+  {
+   "file": "gap4_1_21.json.gz",
+   "excluded_items": 21,
+   "relocations": 1,
+   "conditions": "5 mm to items, 3 mm to the shelf, relocated items disappear, hand: empty, continuous motion, boxes 3.75 mm, 128 steps, up to 6 halvings, open 4 mm",
+   "blocks": 3616,
+   "conflicts": 2703,
+   "nodes": 784058,
+   "digest": "9db46899cb7082fa",
+   "logic_checked": true,
+   "geometry_asked_again": false
+  },
+  {
+   "file": "gap4_1_22.json.gz",
+   "excluded_items": 22,
+   "relocations": 1,
+   "conditions": "5 mm to items, 3 mm to the shelf, relocated items disappear, hand: empty, continuous motion, boxes 3.75 mm, 128 steps, up to 6 halvings, open 4 mm",
+   "blocks": 2485,
+   "conflicts": 1542,
+   "nodes": 440800,
+   "digest": "2672ff1cdaa1b3fa",
+   "logic_checked": true,
+   "geometry_asked_again": false
+  },
+  {
+   "file": "gap8_0_17.json.gz",
+   "excluded_items": 17,
+   "relocations": 0,
+   "conditions": "5 mm to items, 3 mm to the shelf, relocated items disappear, hand: empty, continuous motion, boxes 3.75 mm, 128 steps, up to 6 halvings, open 8 mm",
+   "blocks": 654,
+   "conflicts": 654,
+   "nodes": 51480,
+   "digest": "ac39cc044a1b4c6d",
+   "logic_checked": true,
+   "geometry_asked_again": true
+  },
+  {
+   "file": "gap8_0_18.json.gz",
+   "excluded_items": 18,
+   "relocations": 0,
+   "conditions": "5 mm to items, 3 mm to the shelf, relocated items disappear, hand: empty, continuous motion, boxes 3.75 mm, 128 steps, up to 6 halvings, open 8 mm",
+   "blocks": 449,
+   "conflicts": 449,
+   "nodes": 33760,
+   "digest": "ce2ff80cb8eafbb1",
+   "logic_checked": true,
+   "geometry_asked_again": false
+  },
+  {
+   "file": "gap8_0_19.json.gz",
+   "excluded_items": 19,
+   "relocations": 0,
+   "conditions": "5 mm to items, 3 mm to the shelf, relocated items disappear, hand: empty, continuous motion, boxes 3.75 mm, 128 steps, up to 6 halvings, open 8 mm",
+   "blocks": 348,
+   "conflicts": 348,
+   "nodes": 18526,
+   "digest": "0fc4a48dfe8f08e2",
+   "logic_checked": true,
+   "geometry_asked_again": false
+  },
+  {
+   "file": "gap8_1_20.json.gz",
+   "excluded_items": 20,
+   "relocations": 1,
+   "conditions": "5 mm to items, 3 mm to the shelf, relocated items disappear, hand: empty, continuous motion, boxes 3.75 mm, 128 steps, up to 6 halvings, open 8 mm",
+   "blocks": 5218,
+   "conflicts": 5059,
+   "nodes": 1263838,
+   "digest": "aad34de2623466bb",
+   "logic_checked": true,
+   "geometry_asked_again": true
+  },
+  {
+   "file": "gap8_1_21.json.gz",
+   "excluded_items": 21,
+   "relocations": 1,
+   "conditions": "5 mm to items, 3 mm to the shelf, relocated items disappear, hand: empty, continuous motion, boxes 3.75 mm, 128 steps, up to 6 halvings, open 8 mm",
+   "blocks": 3520,
+   "conflicts": 2634,
+   "nodes": 781134,
+   "digest": "1a1758cd68213e1c",
+   "logic_checked": true,
+   "geometry_asked_again": false
+  },
+  {
+   "file": "gap8_1_22.json.gz",
+   "excluded_items": 22,
+   "relocations": 1,
+   "conditions": "5 mm to items, 3 mm to the shelf, relocated items disappear, hand: empty, continuous motion, boxes 3.75 mm, 128 steps, up to 6 halvings, open 8 mm",
+   "blocks": 2462,
+   "conflicts": 1551,
+   "nodes": 426946,
+   "digest": "1506702dd1bfec04",
+   "logic_checked": true,
+   "geometry_asked_again": false
+  },
+  {
+   "file": "hand/f4_0_25.json.gz",
+   "excluded_items": 25,
+   "relocations": 0,
+   "conditions": "hand alone, gap 4.0 mm, 5/3 mm, squares 0.625 mm",
+   "blocks": 185,
+   "conflicts": 185,
+   "nodes": 2265,
+   "digest": "f5257a0e8f311b11",
+   "logic_checked": true,
+   "geometry_asked_again": false
+  },
+  {
+   "file": "hand/f8_0_25.json.gz",
+   "excluded_items": 25,
+   "relocations": 0,
+   "conditions": "hand alone, gap 8.0 mm, 5/3 mm, squares 0.625 mm",
+   "blocks": 185,
+   "conflicts": 185,
+   "nodes": 2265,
+   "digest": "d22318532e427e23",
+   "logic_checked": true,
+   "geometry_asked_again": false
+  },
+  {
+   "file": "hand/h4_0_25.json.gz",
+   "excluded_items": 25,
+   "relocations": 0,
+   "conditions": "hand alone, gap 4.0 mm, 5/3 mm, squares 1.25 mm",
+   "blocks": 162,
+   "conflicts": 162,
+   "nodes": 1904,
+   "digest": "ce7b7a3c2f485182",
+   "logic_checked": true,
+   "geometry_asked_again": true
+  },
+  {
+   "file": "hand/h6_0_25.json.gz",
+   "excluded_items": 25,
+   "relocations": 0,
+   "conditions": "hand alone, gap 6.0 mm, 5/3 mm, squares 1.25 mm",
+   "blocks": 185,
+   "conflicts": 185,
+   "nodes": 2265,
+   "digest": "7c4d217054f72a37",
+   "logic_checked": true,
+   "geometry_asked_again": true
+  },
+  {
+   "file": "hand/h6_1_26.json.gz",
+   "excluded_items": 26,
+   "relocations": 1,
+   "conditions": "hand alone, gap 6.0 mm, 5/3 mm, squares 1.25 mm",
+   "blocks": 3033,
+   "conflicts": 2030,
+   "nodes": 76817,
+   "digest": "0617883f0f64e461",
+   "logic_checked": true,
+   "geometry_asked_again": true
+  },
+  {
+   "file": "hand/h8_0_25.json.gz",
+   "excluded_items": 25,
+   "relocations": 0,
+   "conditions": "hand alone, gap 8.0 mm, 5/3 mm, squares 1.25 mm",
+   "blocks": 162,
+   "conflicts": 162,
+   "nodes": 1904,
+   "digest": "8b4f3efc8c8c4651",
+   "logic_checked": true,
+   "geometry_asked_again": true
+  },
+  {
+   "file": "hand/hw7_0_21.json.gz",
+   "excluded_items": 21,
+   "relocations": 0,
+   "conditions": "hand alone, gap 6.0 mm, 5/3 mm, squares 1.25 mm",
+   "blocks": 980,
+   "conflicts": 980,
+   "nodes": 37627,
+   "digest": "f7b87e0516169af0",
+   "logic_checked": true,
+   "geometry_asked_again": false
+  },
+  {
+   "file": "hand/hw7_1_24.json.gz",
+   "excluded_items": 24,
+   "relocations": 1,
+   "conditions": "hand alone, gap 6.0 mm, 5/3 mm, squares 1.25 mm",
+   "blocks": 8859,
+   "conflicts": 7468,
+   "nodes": 412352,
+   "digest": "1db4754f9110e58d",
+   "logic_checked": true,
+   "geometry_asked_again": false
+  },
+  {
+   "file": "hand/w6_0_19.json.gz",
+   "excluded_items": 19,
+   "relocations": 0,
+   "conditions": "hand alone, gap 6.0 mm, 5/3 mm, squares 1.25 mm, sides 365 mm",
+   "blocks": 873,
+   "conflicts": 873,
+   "nodes": 73397,
+   "digest": "89e8c8811c14714e",
+   "logic_checked": true,
+   "geometry_asked_again": true
+  },
+  {
+   "file": "hand/w6_1_23.json.gz",
+   "excluded_items": 23,
+   "relocations": 1,
+   "conditions": "hand alone, gap 6.0 mm, 5/3 mm, squares 1.25 mm, sides 365 mm",
+   "blocks": 7905,
+   "conflicts": 4367,
+   "nodes": 934964,
+   "digest": "bd917976a39a4f13",
+   "logic_checked": true,
+   "geometry_asked_again": true
+  },
+  {
+   "file": "rm5_1_20.json.gz",
+   "excluded_items": 20,
+   "relocations": 1,
+   "conditions": "5 mm to items, 3 mm to the shelf, relocated items disappear, hand: empty, continuous motion, boxes 3.75 mm, 128 steps, up to 6 halvings",
+   "blocks": 5250,
+   "conflicts": 5088,
+   "nodes": 1318666,
+   "digest": "fe19a0eec7c129f4",
+   "logic_checked": true,
+   "geometry_asked_again": true
+  },
+  {
+   "file": "rm5_1_21.json.gz",
+   "excluded_items": 21,
+   "relocations": 1,
+   "conditions": "5 mm to items, 3 mm to the shelf, relocated items disappear, hand: empty, continuous motion, boxes 3.75 mm, 128 steps, up to 6 halvings",
+   "blocks": 3529,
+   "conflicts": 2693,
+   "nodes": 797790,
+   "digest": "fe0c059b1b1724bd",
+   "logic_checked": true,
+   "geometry_asked_again": false
+  },
+  {
+   "file": "rm5_1_22.json.gz",
+   "excluded_items": 22,
+   "relocations": 1,
+   "conditions": "5 mm to items, 3 mm to the shelf, relocated items disappear, hand: empty, continuous motion, boxes 3.75 mm, 128 steps, up to 6 halvings",
+   "blocks": 2487,
+   "conflicts": 1559,
+   "nodes": 455162,
+   "digest": "4a4b656942cfbdaa",
+   "logic_checked": true,
+   "geometry_asked_again": false
+  },
+  {
+   "file": "rm5_2_24.json.gz",
+   "excluded_items": 24,
+   "relocations": 2,
+   "conditions": "5 mm to items, 3 mm to the shelf, relocated items disappear, hand: empty, continuous motion, boxes 3.75 mm, 128 steps, up to 6 halvings",
+   "blocks": 5601,
+   "conflicts": 4878,
+   "nodes": 1699736,
+   "digest": "de59b10519ca2f11",
+   "logic_checked": true,
+   "geometry_asked_again": true
+  },
+  {
+   "file": "rm5_2_25.json.gz",
+   "excluded_items": 25,
+   "relocations": 2,
+   "conditions": "5 mm to items, 3 mm to the shelf, relocated items disappear, hand: empty, continuous motion, boxes 3.75 mm, 128 steps, up to 6 halvings",
+   "blocks": 3961,
+   "conflicts": 2303,
+   "nodes": 801923,
+   "digest": "c8597817f0e817b3",
+   "logic_checked": true,
+   "geometry_asked_again": false
+  },
+  {
+   "file": "rm5_2_26.json.gz",
+   "excluded_items": 26,
+   "relocations": 2,
+   "conditions": "5 mm to items, 3 mm to the shelf, relocated items disappear, hand: empty, continuous motion, boxes 3.75 mm, 128 steps, up to 6 halvings",
+   "blocks": 2845,
+   "conflicts": 1200,
+   "nodes": 346932,
+   "digest": "d35ed47f36a5b513",
+   "logic_checked": true,
+   "geometry_asked_again": false
+  },
+  {
+   "file": "rm5_3_27.json.gz",
+   "excluded_items": 27,
+   "relocations": 3,
+   "conditions": "5 mm to items, 3 mm to the shelf, relocated items disappear, hand: empty, continuous motion, boxes 3.75 mm, 128 steps, up to 6 halvings",
+   "blocks": 4941,
+   "conflicts": 3027,
+   "nodes": 809611,
+   "digest": "9d12b104e4c45873",
+   "logic_checked": true,
+   "geometry_asked_again": true
+  },
+  {
+   "file": "rm5_3_28.json.gz",
+   "excluded_items": 28,
+   "relocations": 3,
+   "conditions": "5 mm to items, 3 mm to the shelf, relocated items disappear, hand: empty, continuous motion, boxes 3.75 mm, 128 steps, up to 6 halvings",
+   "blocks": 3421,
+   "conflicts": 1330,
+   "nodes": 299484,
+   "digest": "2045258244615e5d",
+   "logic_checked": true,
+   "geometry_asked_again": false
+  },
+  {
+   "file": "rm5_3_29.json.gz",
+   "excluded_items": 29,
+   "relocations": 3,
+   "conditions": "5 mm to items, 3 mm to the shelf, relocated items disappear, hand: empty, continuous motion, boxes 3.75 mm, 128 steps, up to 6 halvings",
+   "blocks": 2284,
+   "conflicts": 628,
+   "nodes": 93979,
+   "digest": "9cf2546c9019bb40",
+   "logic_checked": true,
+   "geometry_asked_again": false
+  },
+  {
+   "file": "rm5_3_30.json.gz",
+   "excluded_items": 30,
+   "relocations": 3,
+   "conditions": "5 mm to items, 3 mm to the shelf, relocated items disappear, hand: empty, continuous motion, boxes 3.75 mm, 128 steps, up to 6 halvings",
+   "blocks": 1489,
+   "conflicts": 303,
+   "nodes": 28494,
+   "digest": "39d69a122a59b307",
+   "logic_checked": true,
+   "geometry_asked_again": false
+  },
+  {
+   "file": "rm5_4_29.json.gz",
+   "excluded_items": 29,
+   "relocations": 4,
+   "conditions": "5 mm to items, 3 mm to the shelf, relocated items disappear, hand: empty, continuous motion, boxes 3.75 mm, 128 steps, up to 6 halvings",
+   "blocks": 4381,
+   "conflicts": 2039,
+   "nodes": 277001,
+   "digest": "16366400feb67a77",
+   "logic_checked": true,
+   "geometry_asked_again": true
+  },
+  {
+   "file": "rm5_4_30.json.gz",
+   "excluded_items": 30,
+   "relocations": 4,
+   "conditions": "5 mm to items, 3 mm to the shelf, relocated items disappear, hand: empty, continuous motion, boxes 3.75 mm, 128 steps, up to 6 halvings",
+   "blocks": 2783,
+   "conflicts": 762,
+   "nodes": 82797,
+   "digest": "69dd6ed903d2722e",
+   "logic_checked": true,
+   "geometry_asked_again": false
+  },
+  {
+   "file": "rm5_4_31.json.gz",
+   "excluded_items": 31,
+   "relocations": 4,
+   "conditions": "5 mm to items, 3 mm to the shelf, relocated items disappear, hand: empty, continuous motion, boxes 3.75 mm, 128 steps, up to 6 halvings",
+   "blocks": 1703,
+   "conflicts": 294,
+   "nodes": 19413,
+   "digest": "10b8e1bbe40c57f5",
+   "logic_checked": true,
+   "geometry_asked_again": false
+  },
+  {
+   "file": "rm5_4_32.json.gz",
+   "excluded_items": 32,
+   "relocations": 4,
+   "conditions": "5 mm to items, 3 mm to the shelf, relocated items disappear, hand: empty, continuous motion, boxes 3.75 mm, 128 steps, up to 6 halvings",
+   "blocks": 924,
+   "conflicts": 114,
+   "nodes": 4071,
+   "digest": "b09033340842dbc1",
+   "logic_checked": true,
+   "geometry_asked_again": false
+  },
+  {
+   "file": "rm6_1_20.json.gz",
+   "excluded_items": 20,
+   "relocations": 1,
+   "conditions": "6 mm to items, 5 mm to the shelf, relocated items disappear, hand: empty, continuous motion, boxes 3.75 mm, 128 steps, up to 6 halvings",
+   "blocks": 4570,
+   "conflicts": 4358,
+   "nodes": 1261961,
+   "digest": "1a79fef040c4ac6e",
+   "logic_checked": true,
+   "geometry_asked_again": true
+  },
+  {
+   "file": "rm6_1_21.json.gz",
+   "excluded_items": 21,
+   "relocations": 1,
+   "conditions": "6 mm to items, 5 mm to the shelf, relocated items disappear, hand: empty, continuous motion, boxes 3.75 mm, 128 steps, up to 6 halvings",
+   "blocks": 3225,
+   "conflicts": 2381,
+   "nodes": 744149,
+   "digest": "39a5a8d6c4d455bb",
+   "logic_checked": true,
+   "geometry_asked_again": true
+  },
+  {
+   "file": "rm6_2_24.json.gz",
+   "excluded_items": 24,
+   "relocations": 2,
+   "conditions": "6 mm to items, 5 mm to the shelf, relocated items disappear, hand: empty, continuous motion, boxes 3.75 mm, 128 steps, up to 6 halvings",
+   "blocks": 5100,
+   "conflicts": 4207,
+   "nodes": 1594736,
+   "digest": "6d7c8541149a65a8",
+   "logic_checked": true,
+   "geometry_asked_again": true
+  },
+  {
+   "file": "rm6_3_27.json.gz",
+   "excluded_items": 27,
+   "relocations": 3,
+   "conditions": "6 mm to items, 5 mm to the shelf, relocated items disappear, hand: empty, continuous motion, boxes 3.75 mm, 128 steps, up to 6 halvings",
+   "blocks": 4547,
+   "conflicts": 2736,
+   "nodes": 773326,
+   "digest": "3e83cfce4590daf7",
+   "logic_checked": true,
+   "geometry_asked_again": true
+  },
+  {
+   "file": "rm6_4_29.json.gz",
+   "excluded_items": 29,
+   "relocations": 4,
+   "conditions": "6 mm to items, 5 mm to the shelf, relocated items disappear, hand: empty, continuous motion, boxes 3.75 mm, 128 steps, up to 6 halvings",
+   "blocks": 4059,
+   "conflicts": 1864,
+   "nodes": 276142,
+   "digest": "410cafda70cfc0a0",
+   "logic_checked": true,
+   "geometry_asked_again": true
+  }
+ ],
+ "public_proofs": {
+  "removal_1_20.json.gz": "ca1a6c546af96777dd0cb9ff4f5d5999118ced141d601c31520aed30a898fbcf",
+  "removal_2_24.json.gz": "5b7fe44681ab3786916217b5e18526aad60f500d0b927cd5c6e55e6e27808934",
+  "removal_3_27.json.gz": "9f005e9d1dd7bafcab2197714080e46fe7df1ab6433703995445ac245b775d28",
+  "removal_4_29.json.gz": "ad4d52cd892879fdab5976d1c816c1cd9ce11308ed4e52f92d33f2e0364ee34c",
+  "hand_0_25.json.gz": "b46a295ea6f7328bddc3fd33ab53278959939cdb7e4f49e647b5548cb458803f",
+  "hand_1_26.json.gz": "a3cad6178962c5373947c76abb803de4c30f9858db1179540610d20b16734aa5",
+  "hand_outline.json": "8fecf1335e1c56dd8ee021ae0a2f778d124ae246a99054d4987aa9e38225e2a3"
+ },
+ "witnesses": {
+  "15": {
+   "moves": 0,
+   "items": 15,
+   "all_ok": true,
+   "loading_order": [
+    [
+     5,
+     5
+    ],
+    [
+     5,
+     0
+    ],
+    [
+     4,
+     4
+    ],
+    [
+     4,
+     3
+    ],
+    [
+     4,
+     2
+    ],
+    [
+     4,
+     1
+    ],
+    [
+     2,
+     5
+    ],
+    [
+     2,
+     4
+    ],
+    [
+     2,
+     0
+    ],
+    [
+     1,
+     5
+    ],
+    [
+     1,
+     1
+    ],
+    [
+     1,
+     0
+    ],
+    [
+     0,
+     5
+    ],
+    [
+     0,
+     4
+    ],
+    [
+     0,
+     0
+    ]
+   ],
+   "requests": [
+    {
+     "target": [
+      0,
+      0
+     ],
+     "relocations": []
+    },
+    {
+     "target": [
+      0,
+      4
+     ],
+     "relocations": []
+    },
+    {
+     "target": [
+      0,
+      5
+     ],
+     "relocations": []
+    },
+    {
+     "target": [
+      1,
+      0
+     ],
+     "relocations": []
+    },
+    {
+     "target": [
+      1,
+      1
+     ],
+     "relocations": []
+    },
+    {
+     "target": [
+      1,
+      5
+     ],
+     "relocations": []
+    },
+    {
+     "target": [
+      2,
+      0
+     ],
+     "relocations": []
+    },
+    {
+     "target": [
+      2,
+      4
+     ],
+     "relocations": []
+    },
+    {
+     "target": [
+      2,
+      5
+     ],
+     "relocations": []
+    },
+    {
+     "target": [
+      4,
+      1
+     ],
+     "relocations": []
+    },
+    {
+     "target": [
+      4,
+      2
+     ],
+     "relocations": []
+    },
+    {
+     "target": [
+      4,
+      3
+     ],
+     "relocations": []
+    },
+    {
+     "target": [
+      4,
+      4
+     ],
+     "relocations": []
+    },
+    {
+     "target": [
+      5,
+      0
+     ],
+     "relocations": []
+    },
+    {
+     "target": [
+      5,
+      5
+     ],
+     "relocations": []
+    }
+   ],
+   "least_mm": {
+    "arm to shelf": 3.0,
+    "hand to the item it comes for": 0.0,
+    "arm to itself": 0.0,
+    "arm to items": 5.0,
+    "held item to shelf": 3.02,
+    "held item to board": -0.1,
+    "held item to items": 9.07,
+    "closed hand to items": 4.0
+   },
+   "pieces": 100965,
+   "worst": {
+    "level_deg": 0.0185,
+    "yaw_deg": 0.0156,
+    "height_mm": 0.0912,
+    "centre_mm": 0.0
+   }
+  },
+  "19": {
+   "moves": 1,
+   "items": 19,
+   "all_ok": true,
+   "loading_order": [
+    [
+     5,
+     5
+    ],
+    [
+     5,
+     0
+    ],
+    [
+     4,
+     5
+    ],
+    [
+     4,
+     4
+    ],
+    [
+     4,
+     3
+    ],
+    [
+     4,
+     2
+    ],
+    [
+     4,
+     1
+    ],
+    [
+     4,
+     0
+    ],
+    [
+     2,
+     5
+    ],
+    [
+     2,
+     4
+    ],
+    [
+     2,
+     2
+    ],
+    [
+     2,
+     0
+    ],
+    [
+     1,
+     5
+    ],
+    [
+     1,
+     4
+    ],
+    [
+     1,
+     1
+    ],
+    [
+     1,
+     0
+    ],
+    [
+     0,
+     5
+    ],
+    [
+     0,
+     1
+    ],
+    [
+     0,
+     0
+    ]
+   ],
+   "requests": [
+    {
+     "target": [
+      0,
+      0
+     ],
+     "relocations": []
+    },
+    {
+     "target": [
+      0,
+      1
+     ],
+     "relocations": []
+    },
+    {
+     "target": [
+      0,
+      5
+     ],
+     "relocations": []
+    },
+    {
+     "target": [
+      1,
+      0
+     ],
+     "relocations": []
+    },
+    {
+     "target": [
+      1,
+      1
+     ],
+     "relocations": [
+      [
+       [
+        0,
+        1
+       ],
+       [
+        0,
+        3
+       ]
+      ]
+     ]
+    },
+    {
+     "target": [
+      1,
+      4
+     ],
+     "relocations": []
+    },
+    {
+     "target": [
+      1,
+      5
+     ],
+     "relocations": []
+    },
+    {
+     "target": [
+      2,
+      0
+     ],
+     "relocations": []
+    },
+    {
+     "target": [
+      2,
+      2
+     ],
+     "relocations": []
+    },
+    {
+     "target": [
+      2,
+      4
+     ],
+     "relocations": [
+      [
+       [
+        1,
+        4
+       ],
+       [
+        0,
+        2
+       ]
+      ]
+     ]
+    },
+    {
+     "target": [
+      2,
+      5
+     ],
+     "relocations": []
+    },
+    {
+     "target": [
+      4,
+      0
+     ],
+     "relocations": []
+    },
+    {
+     "target": [
+      4,
+      1
+     ],
+     "relocations": [
+      [
+       [
+        4,
+        0
+       ],
+       [
+        0,
+        3
+       ]
+      ]
+     ]
+    },
+    {
+     "target": [
+      4,
+      2
+     ],
+     "relocations": [
+      [
+       [
+        2,
+        2
+       ],
+       [
+        0,
+        4
+       ]
+      ]
+     ]
+    },
+    {
+     "target": [
+      4,
+      3
+     ],
+     "relocations": [
+      [
+       [
+        2,
+        2
+       ],
+       [
+        0,
+        4
+       ]
+      ]
+     ]
+    },
+    {
+     "target": [
+      4,
+      4
+     ],
+     "relocations": [
+      [
+       [
+        4,
+        5
+       ],
+       [
+        0,
+        2
+       ]
+      ]
+     ]
+    },
+    {
+     "target": [
+      4,
+      5
+     ],
+     "relocations": []
+    },
+    {
+     "target": [
+      5,
+      0
+     ],
+     "relocations": [
+      [
+       [
+        4,
+        0
+       ],
+       [
+        0,
+        3
+       ]
+      ]
+     ]
+    },
+    {
+     "target": [
+      5,
+      5
+     ],
+     "relocations": [
+      [
+       [
+        4,
+        5
+       ],
+       [
+        0,
+        2
+       ]
+      ]
+     ]
+    }
+   ],
+   "least_mm": {
+    "arm to shelf": 3.0,
+    "arm to items": 5.0,
+    "arm to itself": 0.0,
+    "hand to the item it comes for": 0.0,
+    "held item to shelf": 3.01,
+    "held item to board": -0.1,
+    "held item to items": 8.17,
+    "closed hand to items": 4.0
+   },
+   "pieces": 142280,
+   "worst": {
+    "level_deg": 0.0185,
+    "yaw_deg": 0.0156,
+    "height_mm": 0.0912,
+    "centre_mm": 0.0
+   }
+  },
+  "20": {
+   "moves": 2,
+   "items": 20,
+   "all_ok": true,
+   "loading_order": [
+    [
+     5,
+     5
+    ],
+    [
+     5,
+     2
+    ],
+    [
+     5,
+     1
+    ],
+    [
+     5,
+     0
+    ],
+    [
+     4,
+     5
+    ],
+    [
+     4,
+     4
+    ],
+    [
+     4,
+     3
+    ],
+    [
+     4,
+     0
+    ],
+    [
+     3,
+     4
+    ],
+    [
+     3,
+     3
+    ],
+    [
+     2,
+     4
+    ],
+    [
+     2,
+     3
+    ],
+    [
+     1,
+     5
+    ],
+    [
+     1,
+     4
+    ],
+    [
+     1,
+     3
+    ],
+    [
+     1,
+     2
+    ],
+    [
+     0,
+     5
+    ],
+    [
+     0,
+     4
+    ],
+    [
+     0,
+     3
+    ],
+    [
+     0,
+     2
+    ]
+   ],
+   "requests": [
+    {
+     "target": [
+      0,
+      2
+     ],
+     "relocations": []
+    },
+    {
+     "target": [
+      0,
+      3
+     ],
+     "relocations": []
+    },
+    {
+     "target": [
+      0,
+      4
+     ],
+     "relocations": []
+    },
+    {
+     "target": [
+      0,
+      5
+     ],
+     "relocations": []
+    },
+    {
+     "target": [
+      1,
+      2
+     ],
+     "relocations": []
+    },
+    {
+     "target": [
+      1,
+      3
+     ],
+     "relocations": [
+      [
+       [
+        0,
+        2
+       ],
+       [
+        3,
+        0
+       ]
+      ],
+      [
+       [
+        1,
+        2
+       ],
+       [
+        0,
+        1
+       ]
+      ]
+     ]
+    },
+    {
+     "target": [
+      1,
+      4
+     ],
+     "relocations": [
+      [
+       [
+        0,
+        5
+       ],
+       [
+        0,
+        0
+       ]
+      ],
+      [
+       [
+        1,
+        5
+       ],
+       [
+        3,
+        5
+       ]
+      ]
+     ]
+    },
+    {
+     "target": [
+      1,
+      5
+     ],
+     "relocations": []
+    },
+    {
+     "target": [
+      2,
+      3
+     ],
+     "relocations": [
+      [
+       [
+        1,
+        2
+       ],
+       [
+        1,
+        1
+       ]
+      ]
+     ]
+    },
+    {
+     "target": [
+      2,
+      4
+     ],
+     "relocations": [
+      [
+       [
+        0,
+        5
+       ],
+       [
+        0,
+        0
+       ]
+      ],
+      [
+       [
+        1,
+        5
+       ],
+       [
+        0,
+        5
+       ]
+      ]
+     ]
+    },
+    {
+     "target": [
+      3,
+      3
+     ],
+     "relocations": [
+      [
+       [
+        1,
+        2
+       ],
+       [
+        1,
+        1
+       ]
+      ]
+     ]
+    },
+    {
+     "target": [
+      3,
+      4
+     ],
+     "relocations": [
+      [
+       [
+        4,
+        5
+       ],
+       [
+        0,
+        0
+       ]
+      ]
+     ]
+    },
+    {
+     "target": [
+      4,
+      0
+     ],
+     "relocations": []
+    },
+    {
+     "target": [
+      4,
+      3
+     ],
+     "relocations": [
+      [
+       [
+        4,
+        0
+       ],
+       [
+        0,
+        1
+       ]
+      ],
+      [
+       [
+        3,
+        3
+       ],
+       [
+        2,
+        2
+       ]
+      ]
+     ]
+    },
+    {
+     "target": [
+      4,
+      4
+     ],
+     "relocations": [
+      [
+       [
+        4,
+        5
+       ],
+       [
+        0,
+        0
+       ]
+      ],
+      [
+       [
+        3,
+        4
+       ],
+       [
+        2,
+        5
+       ]
+      ]
+     ]
+    },
+    {
+     "target": [
+      4,
+      5
+     ],
+     "relocations": []
+    },
+    {
+     "target": [
+      5,
+      0
+     ],
+     "relocations": [
+      [
+       [
+        4,
+        0
+       ],
+       [
+        0,
+        0
+       ]
+      ]
+     ]
+    },
+    {
+     "target": [
+      5,
+      1
+     ],
+     "relocations": [
+      [
+       [
+        4,
+        0
+       ],
+       [
+        0,
+        1
+       ]
+      ]
+     ]
+    },
+    {
+     "target": [
+      5,
+      2
+     ],
+     "relocations": [
+      [
+       [
+        4,
+        0
+       ],
+       [
+        3,
+        2
+       ]
+      ],
+      [
+       [
+        5,
+        1
+       ],
+       [
+        0,
+        1
+       ]
+      ]
+     ]
+    },
+    {
+     "target": [
+      5,
+      5
+     ],
+     "relocations": [
+      [
+       [
+        4,
+        5
+       ],
+       [
+        0,
+        0
+       ]
+      ]
+     ]
+    }
+   ],
+   "least_mm": {
+    "arm to shelf": 3.0,
+    "arm to itself": 0.0,
+    "arm to items": 5.0,
+    "hand to the item it comes for": 0.0,
+    "held item to shelf": 3.03,
+    "held item to board": -0.1,
+    "held item to items": 7.79,
+    "closed hand to items": 4.0
+   },
+   "pieces": 171293,
+   "worst": {
+    "level_deg": 0.028,
+    "yaw_deg": 0.0266,
+    "height_mm": 0.0912,
+    "centre_mm": 0.0
+   }
+  },
+  "21": {
+   "moves": 2,
+   "items": 21,
+   "all_ok": true,
+   "loading_order": [
+    [
+     5,
+     5
+    ],
+    [
+     5,
+     4
+    ],
+    [
+     5,
+     0
+    ],
+    [
+     4,
+     5
+    ],
+    [
+     4,
+     3
+    ],
+    [
+     4,
+     1
+    ],
+    [
+     3,
+     3
+    ],
+    [
+     3,
+     2
+    ],
+    [
+     2,
+     3
+    ],
+    [
+     2,
+     2
+    ],
+    [
+     2,
+     0
+    ],
+    [
+     1,
+     4
+    ],
+    [
+     1,
+     3
+    ],
+    [
+     1,
+     2
+    ],
+    [
+     1,
+     0
+    ],
+    [
+     0,
+     5
+    ],
+    [
+     0,
+     4
+    ],
+    [
+     0,
+     3
+    ],
+    [
+     0,
+     2
+    ],
+    [
+     0,
+     1
+    ],
+    [
+     0,
+     0
+    ]
+   ],
+   "requests": [
+    {
+     "target": [
+      0,
+      0
+     ],
+     "relocations": []
+    },
+    {
+     "target": [
+      0,
+      1
+     ],
+     "relocations": []
+    },
+    {
+     "target": [
+      0,
+      2
+     ],
+     "relocations": []
+    },
+    {
+     "target": [
+      0,
+      3
+     ],
+     "relocations": []
+    },
+    {
+     "target": [
+      0,
+      4
+     ],
+     "relocations": []
+    },
+    {
+     "target": [
+      0,
+      5
+     ],
+     "relocations": []
+    },
+    {
+     "target": [
+      1,
+      0
+     ],
+     "relocations": []
+    },
+    {
+     "target": [
+      1,
+      2
+     ],
+     "relocations": [
+      [
+       [
+        0,
+        1
+       ],
+       [
+        1,
+        5
+       ]
+      ],
+      [
+       [
+        0,
+        2
+       ],
+       [
+        2,
+        5
+       ]
+      ]
+     ]
+    },
+    {
+     "target": [
+      1,
+      3
+     ],
+     "relocations": [
+      [
+       [
+        1,
+        4
+       ],
+       [
+        3,
+        5
+       ]
+      ],
+      [
+       [
+        2,
+        3
+       ],
+       [
+        4,
+        0
+       ]
+      ]
+     ]
+    },
+    {
+     "target": [
+      1,
+      4
+     ],
+     "relocations": []
+    },
+    {
+     "target": [
+      2,
+      0
+     ],
+     "relocations": []
+    },
+    {
+     "target": [
+      2,
+      2
+     ],
+     "relocations": [
+      [
+       [
+        2,
+        0
+       ],
+       [
+        1,
+        5
+       ]
+      ]
+     ]
+    },
+    {
+     "target": [
+      2,
+      3
+     ],
+     "relocations": [
+      [
+       [
+        1,
+        4
+       ],
+       [
+        3,
+        5
+       ]
+      ]
+     ]
+    },
+    {
+     "target": [
+      3,
+      2
+     ],
+     "relocations": [
+      [
+       [
+        2,
+        0
+       ],
+       [
+        1,
+        5
+       ]
+      ],
+      [
+       [
+        4,
+        1
+       ],
+       [
+        2,
+        5
+       ]
+      ]
+     ]
+    },
+    {
+     "target": [
+      3,
+      3
+     ],
+     "relocations": []
+    },
+    {
+     "target": [
+      4,
+      1
+     ],
+     "relocations": []
+    },
+    {
+     "target": [
+      4,
+      3
+     ],
+     "relocations": [
+      [
+       [
+        3,
+        3
+       ],
+       [
+        2,
+        4
+       ]
+      ],
+      [
+       [
+        4,
+        5
+       ],
+       [
+        4,
+        0
+       ]
+      ]
+     ]
+    },
+    {
+     "target": [
+      4,
+      5
+     ],
+     "relocations": []
+    },
+    {
+     "target": [
+      5,
+      0
+     ],
+     "relocations": []
+    },
+    {
+     "target": [
+      5,
+      4
+     ],
+     "relocations": [
+      [
+       [
+        4,
+        5
+       ],
+       [
+        2,
+        4
+       ]
+      ],
+      [
+       [
+        5,
+        5
+       ],
+       [
+        4,
+        0
+       ]
+      ]
+     ]
+    },
+    {
+     "target": [
+      5,
+      5
+     ],
+     "relocations": [
+      [
+       [
+        4,
+        5
+       ],
+       [
+        1,
+        5
+       ]
+      ]
+     ]
+    }
+   ],
+   "least_mm": {
+    "arm to shelf": 3.0,
+    "arm to items": 5.0,
+    "arm to itself": 0.0,
+    "hand to the item it comes for": 0.0,
+    "held item to shelf": 3.07,
+    "held item to board": -0.1,
+    "held item to items": 5.26,
+    "closed hand to items": 4.0
+   },
+   "pieces": 201547,
+   "worst": {
+    "level_deg": 0.0139,
+    "yaw_deg": 0.0171,
+    "height_mm": 0.0446,
+    "centre_mm": 0.0
+   }
+  },
+  "22": {
+   "moves": 2,
+   "items": 22,
+   "all_ok": true,
+   "loading_order": [
+    [
+     5,
+     5
+    ],
+    [
+     5,
+     2
+    ],
+    [
+     5,
+     1
+    ],
+    [
+     5,
+     0
+    ],
+    [
+     4,
+     4
+    ],
+    [
+     4,
+     3
+    ],
+    [
+     4,
+     0
+    ],
+    [
+     3,
+     5
+    ],
+    [
+     3,
+     4
+    ],
+    [
+     3,
+     3
+    ],
+    [
+     3,
+     2
+    ],
+    [
+     2,
+     4
+    ],
+    [
+     2,
+     3
+    ],
+    [
+     1,
+     5
+    ],
+    [
+     1,
+     4
+    ],
+    [
+     1,
+     3
+    ],
+    [
+     1,
+     2
+    ],
+    [
+     0,
+     5
+    ],
+    [
+     0,
+     4
+    ],
+    [
+     0,
+     3
+    ],
+    [
+     0,
+     2
+    ],
+    [
+     0,
+     1
+    ]
+   ],
+   "requests": [
+    {
+     "target": [
+      0,
+      1
+     ],
+     "relocations": []
+    },
+    {
+     "target": [
+      0,
+      2
+     ],
+     "relocations": []
+    },
+    {
+     "target": [
+      0,
+      3
+     ],
+     "relocations": []
+    },
+    {
+     "target": [
+      0,
+      4
+     ],
+     "relocations": []
+    },
+    {
+     "target": [
+      0,
+      5
+     ],
+     "relocations": []
+    },
+    {
+     "target": [
+      1,
+      2
+     ],
+     "relocations": []
+    },
+    {
+     "target": [
+      1,
+      3
+     ],
+     "relocations": [
+      [
+       [
+        0,
+        2
+       ],
+       [
+        2,
+        5
+       ]
+      ],
+      [
+       [
+        1,
+        2
+       ],
+       [
+        3,
+        0
+       ]
+      ]
+     ]
+    },
+    {
+     "target": [
+      1,
+      4
+     ],
+     "relocations": [
+      [
+       [
+        0,
+        5
+       ],
+       [
+        0,
+        0
+       ]
+      ],
+      [
+       [
+        1,
+        5
+       ],
+       [
+        1,
+        0
+       ]
+      ]
+     ]
+    },
+    {
+     "target": [
+      1,
+      5
+     ],
+     "relocations": []
+    },
+    {
+     "target": [
+      2,
+      3
+     ],
+     "relocations": [
+      [
+       [
+        1,
+        2
+       ],
+       [
+        1,
+        1
+       ]
+      ],
+      [
+       [
+        3,
+        2
+       ],
+       [
+        2,
+        5
+       ]
+      ]
+     ]
+    },
+    {
+     "target": [
+      2,
+      4
+     ],
+     "relocations": [
+      [
+       [
+        1,
+        5
+       ],
+       [
+        0,
+        0
+       ]
+      ],
+      [
+       [
+        3,
+        5
+       ],
+       [
+        1,
+        0
+       ]
+      ]
+     ]
+    },
+    {
+     "target": [
+      3,
+      2
+     ],
+     "relocations": []
+    },
+    {
+     "target": [
+      3,
+      3
+     ],
+     "relocations": [
+      [
+       [
+        3,
+        2
+       ],
+       [
+        1,
+        1
+       ]
+      ]
+     ]
+    },
+    {
+     "target": [
+      3,
+      4
+     ],
+     "relocations": [
+      [
+       [
+        3,
+        5
+       ],
+       [
+        0,
+        0
+       ]
+      ]
+     ]
+    },
+    {
+     "target": [
+      3,
+      5
+     ],
+     "relocations": []
+    },
+    {
+     "target": [
+      4,
+      0
+     ],
+     "relocations": []
+    },
+    {
+     "target": [
+      4,
+      3
+     ],
+     "relocations": [
+      [
+       [
+        3,
+        2
+       ],
+       [
+        2,
+        5
+       ]
+      ],
+      [
+       [
+        3,
+        3
+       ],
+       [
+        2,
+        2
+       ]
+      ]
+     ]
+    },
+    {
+     "target": [
+      4,
+      4
+     ],
+     "relocations": [
+      [
+       [
+        3,
+        5
+       ],
+       [
+        0,
+        0
+       ]
+      ],
+      [
+       [
+        3,
+        4
+       ],
+       [
+        1,
+        0
+       ]
+      ]
+     ]
+    },
+    {
+     "target": [
+      5,
+      0
+     ],
+     "relocations": [
+      [
+       [
+        4,
+        0
+       ],
+       [
+        0,
+        0
+       ]
+      ]
+     ]
+    },
+    {
+     "target": [
+      5,
+      1
+     ],
+     "relocations": [
+      [
+       [
+        4,
+        0
+       ],
+       [
+        2,
+        2
+       ]
+      ]
+     ]
+    },
+    {
+     "target": [
+      5,
+      2
+     ],
+     "relocations": [
+      [
+       [
+        4,
+        0
+       ],
+       [
+        2,
+        2
+       ]
+      ],
+      [
+       [
+        5,
+        1
+       ],
+       [
+        2,
+        5
+       ]
+      ]
+     ]
+    },
+    {
+     "target": [
+      5,
+      5
+     ],
+     "relocations": []
+    }
+   ],
+   "least_mm": {
+    "arm to shelf": 3.0,
+    "hand to the item it comes for": 0.0,
+    "arm to itself": 0.0,
+    "arm to items": 5.0,
+    "held item to shelf": 3.02,
+    "held item to board": -0.1,
+    "held item to items": 5.09,
+    "closed hand to items": 4.0
+   },
+   "pieces": 211666,
+   "worst": {
+    "level_deg": 0.0191,
+    "yaw_deg": 0.0156,
+    "height_mm": 0.0912,
+    "centre_mm": 0.0
+   }
+  },
+  "24": {
+   "moves": 3,
+   "items": 24,
+   "all_ok": true,
+   "loading_order": [
+    [
+     5,
+     5
+    ],
+    [
+     5,
+     4
+    ],
+    [
+     5,
+     0
+    ],
+    [
+     4,
+     5
+    ],
+    [
+     4,
+     3
+    ],
+    [
+     4,
+     1
+    ],
+    [
+     4,
+     0
+    ],
+    [
+     3,
+     3
+    ],
+    [
+     3,
+     2
+    ],
+    [
+     3,
+     1
+    ],
+    [
+     2,
+     4
+    ],
+    [
+     2,
+     3
+    ],
+    [
+     2,
+     2
+    ],
+    [
+     1,
+     4
+    ],
+    [
+     1,
+     3
+    ],
+    [
+     1,
+     2
+    ],
+    [
+     1,
+     1
+    ],
+    [
+     1,
+     0
+    ],
+    [
+     0,
+     5
+    ],
+    [
+     0,
+     4
+    ],
+    [
+     0,
+     3
+    ],
+    [
+     0,
+     2
+    ],
+    [
+     0,
+     1
+    ],
+    [
+     0,
+     0
+    ]
+   ],
+   "requests": [
+    {
+     "target": [
+      0,
+      0
+     ],
+     "relocations": []
+    },
+    {
+     "target": [
+      0,
+      1
+     ],
+     "relocations": []
+    },
+    {
+     "target": [
+      0,
+      2
+     ],
+     "relocations": []
+    },
+    {
+     "target": [
+      0,
+      3
+     ],
+     "relocations": []
+    },
+    {
+     "target": [
+      0,
+      4
+     ],
+     "relocations": []
+    },
+    {
+     "target": [
+      0,
+      5
+     ],
+     "relocations": []
+    },
+    {
+     "target": [
+      1,
+      0
+     ],
+     "relocations": []
+    },
+    {
+     "target": [
+      1,
+      1
+     ],
+     "relocations": [
+      [
+       [
+        1,
+        0
+       ],
+       [
+        1,
+        5
+       ]
+      ]
+     ]
+    },
+    {
+     "target": [
+      1,
+      2
+     ],
+     "relocations": [
+      [
+       [
+        0,
+        1
+       ],
+       [
+        1,
+        5
+       ]
+      ],
+      [
+       [
+        0,
+        2
+       ],
+       [
+        2,
+        0
+       ]
+      ],
+      [
+       [
+        0,
+        3
+       ],
+       [
+        2,
+        5
+       ]
+      ]
+     ]
+    },
+    {
+     "target": [
+      1,
+      3
+     ],
+     "relocations": [
+      [
+       [
+        0,
+        2
+       ],
+       [
+        1,
+        5
+       ]
+      ],
+      [
+       [
+        0,
+        3
+       ],
+       [
+        2,
+        0
+       ]
+      ],
+      [
+       [
+        0,
+        4
+       ],
+       [
+        2,
+        5
+       ]
+      ]
+     ]
+    },
+    {
+     "target": [
+      1,
+      4
+     ],
+     "relocations": [
+      [
+       [
+        0,
+        5
+       ],
+       [
+        2,
+        0
+       ]
+      ]
+     ]
+    },
+    {
+     "target": [
+      2,
+      2
+     ],
+     "relocations": [
+      [
+       [
+        1,
+        0
+       ],
+       [
+        1,
+        5
+       ]
+      ],
+      [
+       [
+        1,
+        1
+       ],
+       [
+        1,
+        0
+       ]
+      ],
+      [
+       [
+        3,
+        1
+       ],
+       [
+        2,
+        5
+       ]
+      ]
+     ]
+    },
+    {
+     "target": [
+      2,
+      3
+     ],
+     "relocations": [
+      [
+       [
+        2,
+        4
+       ],
+       [
+        2,
+        0
+       ]
+      ],
+      [
+       [
+        1,
+        4
+       ],
+       [
+        3,
+        5
+       ]
+      ]
+     ]
+    },
+    {
+     "target": [
+      2,
+      4
+     ],
+     "relocations": []
+    },
+    {
+     "target": [
+      3,
+      1
+     ],
+     "relocations": []
+    },
+    {
+     "target": [
+      3,
+      2
+     ],
+     "relocations": [
+      [
+       [
+        3,
+        1
+       ],
+       [
+        1,
+        5
+       ]
+      ],
+      [
+       [
+        4,
+        0
+       ],
+       [
+        3,
+        5
+       ]
+      ],
+      [
+       [
+        4,
+        1
+       ],
+       [
+        2,
+        5
+       ]
+      ]
+     ]
+    },
+    {
+     "target": [
+      3,
+      3
+     ],
+     "relocations": [
+      [
+       [
+        2,
+        4
+       ],
+       [
+        1,
+        5
+       ]
+      ]
+     ]
+    },
+    {
+     "target": [
+      4,
+      0
+     ],
+     "relocations": []
+    },
+    {
+     "target": [
+      4,
+      1
+     ],
+     "relocations": [
+      [
+       [
+        3,
+        1
+       ],
+       [
+        1,
+        5
+       ]
+      ],
+      [
+       [
+        4,
+        0
+       ],
+       [
+        2,
+        0
+       ]
+      ]
+     ]
+    },
+    {
+     "target": [
+      4,
+      3
+     ],
+     "relocations": [
+      [
+       [
+        2,
+        4
+       ],
+       [
+        3,
+        0
+       ]
+      ],
+      [
+       [
+        3,
+        3
+       ],
+       [
+        2,
+        0
+       ]
+      ],
+      [
+       [
+        4,
+        5
+       ],
+       [
+        2,
+        4
+       ]
+      ]
+     ]
+    },
+    {
+     "target": [
+      4,
+      5
+     ],
+     "relocations": []
+    },
+    {
+     "target": [
+      5,
+      0
+     ],
+     "relocations": [
+      [
+       [
+        4,
+        0
+       ],
+       [
+        1,
+        5
+       ]
+      ]
+     ]
+    },
+    {
+     "target": [
+      5,
+      4
+     ],
+     "relocations": [
+      [
+       [
+        4,
+        5
+       ],
+       [
+        3,
+        0
+       ]
+      ],
+      [
+       [
+        5,
+        5
+       ],
+       [
+        2,
+        0
+       ]
+      ]
+     ]
+    },
+    {
+     "target": [
+      5,
+      5
+     ],
+     "relocations": [
+      [
+       [
+        4,
+        5
+       ],
+       [
+        1,
+        5
+       ]
+      ]
+     ]
+    }
+   ],
+   "least_mm": {
+    "arm to shelf": 3.0,
+    "arm to items": 5.0,
+    "arm to itself": 0.0,
+    "hand to the item it comes for": 0.0,
+    "held item to shelf": 3.0,
+    "held item to board": -0.1,
+    "held item to items": 5.01,
+    "closed hand to items": 4.0
+   },
+   "pieces": 276637,
+   "worst": {
+    "level_deg": 0.0191,
+    "yaw_deg": 0.0171,
+    "height_mm": 0.0528,
+    "centre_mm": 0.0
+   }
+  }
+ },
+ "ladder": [
+  {
+   "model": "open hand alone",
+   "K0": 24,
+   "K1": 25,
+   "exact": true
+  },
+  {
+   "model": "open hand alone, side walls",
+   "K0": 18,
+   "K1": 22,
+   "exact": true
+  },
+  {
+   "model": "hand and flange",
+   "K0": 20,
+   "K1": 23,
+   "exact": true
+  },
+  {
+   "model": "hand, flange, wrist",
+   "K0": 19,
+   "K1": 22,
+   "exact": false
+  },
+  {
+   "model": "and reach and joint limits",
+   "K0": 17,
+   "K1": 21,
+   "exact": false
+  },
+  {
+   "model": "and links 3 to 5 against the shelf",
+   "K0": 16,
+   "K1": 20,
+   "exact": false
+  },
+  {
+   "model": "whole arm",
+   "K0": 16,
+   "K1": 19,
+   "exact": false
+  }
+ ],
+ "opening": [
+  {
+   "mm": 4,
+   "hand_alone_K0": [
+    24,
+    24
+   ],
+   "arm_at_most": [
+    16,
+    19
+   ],
+   "grid_removal": [
+    15,
+    19
+   ],
+   "grid_inside": [
+    15,
+    18
+   ],
+   "stored_20_item_paths": [
+    20,
+    20
+   ]
+  },
+  {
+   "mm": 6,
+   "hand_alone_K0": [
+    24,
+    24
+   ],
+   "arm_at_most": [
+    16,
+    19
+   ],
+   "grid_removal": [
+    15,
+    19
+   ],
+   "grid_inside": [
+    15,
+    18
+   ],
+   "stored_20_item_paths": [
+    20,
+    20
+   ]
+  },
+  {
+   "mm": 8,
+   "hand_alone_K0": [
+    20,
+    24
+   ],
+   "arm_at_most": [
+    16,
+    19
+   ],
+   "grid_removal": [
+    15,
+    19
+   ],
+   "grid_inside": [
+    15,
+    18
+   ],
+   "stored_20_item_paths": [
+    19,
+    14
+   ]
+  }
+ ],
+ "stop_beside_centre": {
+  "pending": true
+ },
+ "second_arm": {
+  "scope": "finite grid only",
+  "panda": {
+   "removal": [
+    14,
+    20
+   ],
+   "inside": [
+    14,
+    18
+   ]
+  },
+  "xarm7": {
+   "removal": [
+    15,
+    19
+   ],
+   "inside": [
+    15,
+    18
+   ]
+  }
+ },
+ "stocked_shelves": {
+  "rule": "docs/certified_protocol.md, part G",
+  "shelves": [
+   {
+    "inventory": "mixed132",
+    "arrangement": true,
+    "A": {
+     "n": 20,
+     "loaded": 20,
+     "stored": 18,
+     "served": 20,
+     "strict": 12,
+     "most": 2,
+     "back": 8,
+     "contact": 3,
+     "drift": 0,
+     "no_plan": 0
+    },
+    "B": {
+     "n": 20,
+     "loaded": 20,
+     "stored": 18,
+     "served": 20,
+     "strict": 15,
+     "most": 2,
+     "back": 5,
+     "contact": 2,
+     "drift": 0,
+     "no_plan": 0
+    }
+   },
+   {
+    "inventory": "hard112",
+    "arrangement": true,
+    "A": {
+     "n": 20,
+     "loaded": 20,
+     "stored": 12,
+     "served": 18,
+     "strict": 6,
+     "most": 2,
+     "back": 9,
+     "contact": 4,
+     "drift": 0,
+     "no_plan": 2
+    },
+    "B": {
+     "n": 20,
+     "loaded": 20,
+     "stored": 12,
+     "served": 19,
+     "strict": 14,
+     "most": 2,
+     "back": 2,
+     "contact": 4,
+     "drift": 0,
+     "no_plan": 1
+    }
+   },
+   {
+    "inventory": "mixed133",
+    "arrangement": true,
+    "A": {
+     "n": 20,
+     "loaded": 20,
+     "stored": 12,
+     "served": 17,
+     "strict": 7,
+     "most": 2,
+     "back": 9,
+     "contact": 4,
+     "drift": 0,
+     "no_plan": 3
+    },
+    "B": {
+     "n": 20,
+     "loaded": 20,
+     "stored": 12,
+     "served": 17,
+     "strict": 14,
+     "most": 2,
+     "back": 2,
+     "contact": 3,
+     "drift": 0,
+     "no_plan": 3
+    }
+   },
+   {
+    "inventory": "hard113",
+    "arrangement": true,
+    "A": {
+     "n": 20,
+     "loaded": 20,
+     "stored": 16,
+     "served": 19,
+     "strict": 9,
+     "most": 2,
+     "back": 8,
+     "contact": 5,
+     "drift": 0,
+     "no_plan": 1
+    },
+    "B": {
+     "n": 20,
+     "loaded": 20,
+     "stored": 16,
+     "served": 19,
+     "strict": 17,
+     "most": 2,
+     "back": 0,
+     "contact": 2,
+     "drift": 0,
+     "no_plan": 1
+    }
+   },
+   {
+    "inventory": "mixed134",
+    "arrangement": true,
+    "A": {
+     "n": 20,
+     "loaded": 20,
+     "stored": 17,
+     "served": 19,
+     "strict": 6,
+     "most": 2,
+     "back": 11,
+     "contact": 3,
+     "drift": 0,
+     "no_plan": 1
+    },
+    "B": {
+     "n": 20,
+     "loaded": 20,
+     "stored": 17,
+     "served": 20,
+     "strict": 18,
+     "most": 2,
+     "back": 0,
+     "contact": 2,
+     "drift": 0,
+     "no_plan": 0
+    }
+   },
+   {
+    "inventory": "hard114",
+    "arrangement": true,
+    "A": {
+     "n": 20,
+     "loaded": 20,
+     "stored": 16,
+     "served": 18,
+     "strict": 10,
+     "most": 2,
+     "back": 7,
+     "contact": 2,
+     "drift": 0,
+     "no_plan": 2
+    },
+    "B": {
+     "n": 20,
+     "loaded": 20,
+     "stored": 16,
+     "served": 18,
+     "strict": 14,
+     "most": 2,
+     "back": 3,
+     "contact": 2,
+     "drift": 0,
+     "no_plan": 2
+    }
+   },
+   {
+    "inventory": "mixed135",
+    "arrangement": true,
+    "A": {
+     "n": 20,
+     "loaded": 20,
+     "stored": 17,
+     "served": 19,
+     "strict": 11,
+     "most": 2,
+     "back": 6,
+     "contact": 3,
+     "drift": 0,
+     "no_plan": 1
+    },
+    "B": {
+     "n": 20,
+     "loaded": 20,
+     "stored": 17,
+     "served": 19,
+     "strict": 16,
+     "most": 2,
+     "back": 1,
+     "contact": 3,
+     "drift": 0,
+     "no_plan": 1
+    }
+   },
+   {
+    "inventory": "hard115",
+    "arrangement": true,
+    "A": {
+     "n": 20,
+     "loaded": 20,
+     "stored": 13,
+     "served": 19,
+     "strict": 7,
+     "most": 2,
+     "back": 10,
+     "contact": 5,
+     "drift": 0,
+     "no_plan": 1
+    },
+    "B": {
+     "n": 20,
+     "loaded": 20,
+     "stored": 13,
+     "served": 19,
+     "strict": 15,
+     "most": 2,
+     "back": 1,
+     "contact": 4,
+     "drift": 0,
+     "no_plan": 1
+    }
+   }
+  ]
+ },
+ "undecided": [
+  "16 items at K=0",
+  "23 at K=2",
+  "25 and 26 at K=3",
+  "25 to 28 at K=4",
+  "clearance 0/0 mm: out of memory",
+  "11 single boxes near the front edge"
+ ],
+ "figure": {
+  "proved_limit": {
+   "0": 16,
+   "1": 19,
+   "2": 23,
+   "3": 26,
+   "4": 28
+  },
+  "executed_exactly": {
+   "0": 15,
+   "1": 19,
+   "2": 22,
+   "3": 24
+  },
+  "simulated": {
+   "0": 15,
+   "1": 19,
+   "2": 20
+  },
+  "what_costs_capacity": [
+   {
+    "label": "Hand alone",
+    "0": 24,
+    "1": 25,
+    "exact": true
+   },
+   {
+    "label": "+ flange",
+    "0": 20,
+    "1": 23,
+    "exact": true
+   },
+   {
+    "label": "+ wrist",
+    "0": 19,
+    "1": 22,
+    "exact": false
+   },
+   {
+    "label": "+ reach, joint limits",
+    "0": 17,
+    "1": 21,
+    "exact": false
+   },
+   {
+    "label": "+ links against shelf",
+    "0": 16,
+    "1": 20,
+    "exact": false
+   },
+   {
+    "label": "Whole arm",
+    "0": 16,
+    "1": 19,
+    "exact": false
+   }
+  ]
+ }
+}

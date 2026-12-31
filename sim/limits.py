@@ -11,7 +11,7 @@ def draw(d, out):
     import matplotlib.pyplot as plt
     ink, soft, blue, orange, aqua = "#191919", "#666666", "#2a78d6", "#eb6834", "#1baf7a"
     plt.rcParams.update({"font.family": "DejaVu Sans", "font.size": 10.5, "text.color": ink, "axes.labelcolor": ink, "xtick.color": soft, "ytick.color": soft})
-    fig, (a, b) = plt.subplots(1, 2, figsize=(12, 5.0), width_ratios=(1.15, 1), layout="constrained")
+    fig, (a, b) = plt.subplots(1, 2, figsize=(12, 5.8), width_ratios=(1.15, 1), layout="constrained")
     top, low = d["proved_limit"], d["executed_exactly"]                         # K -> items
     for k, n in top.items():
         k = int(k)
@@ -24,25 +24,26 @@ def draw(d, out):
             a.scatter(k, m, s=95, color=blue, zorder=3, edgecolors="white", linewidths=2)
             if m != n:
                 a.annotate(f"{m}", (k + 0.13, m - 0.05), va="center", color=ink, fontsize=11)
-    for k, n in d["finite_lists"].items():
-        a.scatter(int(k) - 0.18, n, s=60, marker="D", facecolors="white", edgecolors=orange, linewidths=2, zorder=3)
+    for k, n in d["simulated"].items():
+        a.scatter(int(k) - 0.2, n, s=60, marker="D", facecolors="white", edgecolors=orange, linewidths=2, zorder=3)
     a.set(xlim=(-0.6, 4.8), ylim=(13.5, 30), xticks=range(5), xlabel="Relocations allowed for the hardest item, K", ylabel="Identical cylinders on 36 cells")
     a.set_title("Whole arm: what is excluded and what is reached", loc="left", fontsize=12, fontweight="bold")
     h = [plt.Line2D([], [], color=ink, lw=2.4), plt.Line2D([], [], color="#c8c8c8", lw=7), plt.Line2D([], [], color=blue, marker="o", ls="", ms=9),
          plt.Line2D([], [], marker="D", ls="", markerfacecolor="white", markeredgecolor=orange, markeredgewidth=2, ms=7)]
-    a.legend(h, ["Proved: no layout with more, any carry, any parking place", "Unknown", "Reached: every path checked as continuous motion", "Largest on the finite lists of motions, turning allowed"],
-             frameon=False, loc="lower right", fontsize=9.5)
+    a.legend(h, ["Proved: no layout with more, any carry, any parking place", "Unknown", "Reached: every path checked as continuous motion", "Executed in simulation with contact (K = 3 and 4 not tried)"],
+             frameon=False, loc="upper center", bbox_to_anchor=(0.45, -0.13), fontsize=9.5)
     rows = d["what_costs_capacity"]
     for i, r in enumerate(rows):
         for k, c in (("0", blue), ("1", aqua)):
             y = i + (-0.16 if k == "0" else 0.16)
-            b.barh(y, r[k] - 12, left=12, height=0.28, color=c)
-            b.annotate(f"{'' if r['exact'] else '≤ '}{r[k]}", (r[k] + 0.2, y), va="center", fontsize=10.5)
+            b.plot([12, r[k]], [y, y], color="#dddddd", lw=1.5, zorder=1)
+            b.scatter(r[k], y, s=80, color=c, zorder=3, edgecolors="white", linewidths=1.5)
+            b.annotate(f"{'' if r['exact'] else '≤ '}{r[k]}", (r[k] + 0.35, y), va="center", fontsize=10.5)
     b.set_yticks(range(len(rows)), [r["label"] for r in rows], color=ink)
     b.invert_yaxis()
-    b.set(xlim=(12, 28.5), xlabel="Limit on the number of cylinders (axis starts at 12)")
+    b.set(xlim=(12, 28.5), xlabel="Limit on the number of cylinders")
     b.set_title("What the limit is made of", loc="left", fontsize=12, fontweight="bold")
-    b.legend([plt.Rectangle((0, 0), 1, 1, color=c) for c in (blue, aqua)], ["K = 0", "K = 1"], frameon=False, loc="lower right")
+    b.legend([plt.Line2D([], [], color=c, marker="o", ls="", ms=9) for c in (blue, aqua)], ["K = 0", "K = 1"], frameon=False, loc="upper center", bbox_to_anchor=(0.5, -0.13), ncols=2)
     for x in (a, b):
         x.spines[["top", "right"]].set_visible(False)
         x.spines[["left", "bottom"]].set_color("#bbbbbb")
