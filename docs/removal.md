@@ -27,7 +27,7 @@ So the number of relocations is at least `min {k : D(t, S, k)}`. What the proof 
 - the hand's way out after setting an item down may be of any kind;
 - the wanted item itself may be moved to another cell first.
 
-What **breaks** it: pushing an untouched item aside or lifting it with another one; coming in tilted, over the items, or with the fingers less open than agreed; items that stand elsewhere at the start than assumed (but see R5); a hand that stops beside the centre of the item it takes (but see R5a).
+What **breaks** it: pushing an untouched item aside or lifting it with another one; coming in tilted, over the items, or with the fingers less open than agreed; items that stand elsewhere at the start than assumed (but see R5); a hand that stops farther beside the centre of the item it takes than assumed (R5a).
 
 **R2 (monotone).** `D(t, S, k)` stays true if other items are taken out of `S`. *Proof.* Drop them from the chain and use R0. ∎
 So a set that fails can be cut down to a smallest one, and every layout above it fails. The search of [cover.md](cover.md#from-geometry-to-layouts) works unchanged.
@@ -41,7 +41,7 @@ So the capacity `N_D(K)` under `D` is the capacity of this shelf *with* a side t
 **R5 (items off their centres).** Let every item stand up to `δ` from its cell centre, in any direction. If no layout of `N` items passes with clearance `m − δ` to items at the exact centres, where a way in may end anywhere within `δ` of the centre of its item's cell, then none passes with clearance `m` for the displaced items.
 *Proof.* A way in to the displaced item at `x` ends within `δ` of the centre of `x`. It keeps `m` from each displaced item, so at least `m − δ` from the same item at its centre. The shelf has not moved. So `P` for the displaced layout implies the weaker `P` for the exact one, and the same chain works. ∎
 
-**R5a (how exactly the hand stops).** The access rule asks the hand to stop exactly at the centre of the item. If it may stop up to `δ` beside it, the same question with clearance `m` and ways that end within `δ` gives the limit. This is weaker than it looks: with fingers 6 mm open on each side the hand can fit 2 mm beside the centre between two neighbours, but not at the centre. So the limits depend on `δ`; the [review](certified_review.md#what-the-limit-hangs-on) has numbers. A run with `--off δ --margin m + δ` answers both questions at once: exact items and a hand that stops within `δ` at clearance `m`, and items off by up to `δ` at clearance `m + δ`.
+**R5a (how exactly the hand stops).** The access rule asks the hand to stop exactly at the centre of the item. If it may stop up to `δ` beside it, the same question with clearance `m` and ways that end within `δ` gives the limit. The limits depend on `δ`, since a hand or an elbow may have room a little beside the centre and none at it. `--stop δ` starts from a square of half width `δ` around the centre. These few states are halved more often than the rest (`--ends 20`): a way that exists only outside the square is undecided for coarse pieces of it. The [review](certified_review.md#what-the-limit-hangs-on) has the numbers: the limits stay up to 0.5 mm; at 2 mm the proof for `K = 1` at 5 and 3 mm fails. One such run at clearance `m` answers two questions: exact items and a hand that stops within `δ` at clearance `m`, and items off by up to `δ`, with a hand that stops exactly at the item where it stands, at clearance `m + δ`. For both errors at once their sum has to stay within `δ`. `--off δ` does the same more roughly, with whole boxes.
 
 **R6 (structure and cost).** The sets of items that can be taken out one after the other are closed under union, so they form an antimatroid. A layout is loadable if the whole set is one of them, and `D` asks for its shortest path to `t`. For fixed `K` this takes at most about `n^K` questions about access. For free `K` it is NP-hard.
 *Proof of hardness.* Take a set cover problem with elements `u` and sets `s`. The way to `t` is blocked by one item for every `u`; the item for `u` can be reached once some item `s` with `u ∈ s` is gone; the items `s` can always be reached. Then `D` needs the number of elements plus the smallest cover. ∎ (This uses access rules that need not come from a shelf.)
@@ -50,12 +50,12 @@ So the capacity `N_D(K)` under `D` is the capacity of this shelf *with* a side t
 
 The rule is point 2, 3, 4 and 6 of rule I in [cover.md](cover.md#rules-of-motion), for the way in only:
 
-- the hand is level, points in one of 16 directions and moves at one of two grasp heights or 25 mm above, all three fixed from `x ≤ 0.21` m to the cell centre; the grasp point stays within `x ≤ 0.669`, `|y| ≤ 0.354` m;
+- the hand is level, points in one of 16 directions and moves at one of two grasp heights or 25 mm above, all three fixed from `x ≤ 0.21` m to the stop at the item, which is the cell centre or at most `δ` beside it in `x` and in `y`; the grasp point stays within `x ≤ 0.669`, `|y| ≤ 0.354` m;
 - the fingers are open by at least the item's width plus 6 mm on each side;
 - hand and links 3 to 7 keep `m` from other items, hand and links 3 to 6 keep `s` from the shelf; nothing passes over an item;
 - all seven joints stay within the planner's limits.
 
-"No" comes from the certified boxes of [cover.md](cover.md#boxes), so it holds for continuous motion. "Not decided" counts as "yes". For R5 the start is every box that touches the disc of radius `δ`, and the test for an exact end is left out.
+"No" comes from the certified boxes of [cover.md](cover.md#boxes), so it holds for continuous motion. "Not decided" counts as "yes". With `--stop δ` the start is the square of half width `δ`, exact for its size. With `--off δ` it is every whole box that touches the disc of radius `δ`, so in effect up to half a box, 1.9 mm.
 
 ## The hand alone
 

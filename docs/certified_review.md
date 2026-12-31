@@ -6,11 +6,11 @@
 
 ## Answers
 
-**20 identical cylinders need exactly 2 relocations, in one model on both sides.**
+**20 identical cylinders need exactly 2 relocations, in one model on both sides, if the hand stops within 0.5 mm of the centre of each item it takes.**
 - *At least 2.* No arrangement of 20 works with 1. This holds for every way of carrying a relocated item and every place it is put, inside the shelf or on a table beside it.
-- *At most 2.* One arrangement can be loaded and serves all 20 requests with at most 2. Every joint path is checked as a continuous motion, under the same rules and clearances.
+- *At most 2.* One arrangement can be loaded and serves all 20 requests with at most 2. Every joint path is checked as a continuous motion. Every way to an item keeps the same rules and clearances as in the proof; while an item is carried, the closed fingers come as near as 4 mm to others.
 
-**The proof needs only one question: which items can the hand get to?** Let a relocated item vanish as soon as the hand reaches it. If a request still fails, no plan can serve it. This is the [removal relaxation](removal.md). It settles 20 items with 5,250 geometric facts instead of 20,970, and it gives the first limits for 2, 3 and 4 relocations.
+**The proof needs only one question: which items can the hand get to?** Let a relocated item vanish as soon as the hand reaches it. If a request still fails, no plan can serve it. This is the [removal relaxation](removal.md). Everybody can check the logic of these proofs with the files in `results/`; the geometric facts need the arm's model, which is private. It settles 20 items with 5,420 geometric facts instead of 20,970, and it gives the first limits for 2, 3 and 4 relocations.
 
 **How many identical cylinders fit, by the number of relocations allowed**
 
@@ -22,23 +22,24 @@
 | 3 | 26 | 24 | 24 to 26 | not tried |
 | 4 | 28 | 24 (from K = 3) | 24 to 28 | not tried |
 
-Both columns in the middle are for 5 mm to items and 3 mm to the shelf. From 19 items on, except in the arrangement of 20, relocated items may be taken out, turned in front of the shelf and put back. At 6 and 5 mm the proved limits are 19, 23, 26 and 28 as well.
+Both columns in the middle are for 5 mm to items and 3 mm to the shelf. From 19 items on, except in the arrangement of 20, relocated items may be taken out, turned in front of the shelf and put back. At 6 and 5 mm the proved limits for K = 1 to 4 are 19, 23, 26 and 28 as well. All of them hold for a hand that stops up to 0.5 mm beside the centre of the item, at 6 and 5 mm up to 1 mm. Beyond that they are not proved, and for K = 1 at 5 and 3 mm the proof fails at 2 mm. [More](#what-the-limit-hangs-on)
 
-**The arm, not the open hand, sets the capacity.** The hand alone, sliding level in one direction, would allow 24 items with no relocation and 25 with one. The whole arm allows at most 16 and 19. The part right behind the hand, flange and wrist, takes away at least 5 and 3 of these. How far the fingers open, 4, 6 or 8 mm on each side, changes no limit.
+**The arm, not the open hand, sets the capacity.** The hand alone, sliding level in one direction, would allow 24 items with no relocation and 25 with one. The whole arm allows at most 16 and 19. The part right behind the hand, flange and wrist, takes away at least 5 and 3 of these. The proved limits are the same with the fingers open 4, 6 or 8 mm on each side. This comparison is for a hand that stops exactly at the centre.
 
-**On a shelf that the arm stocked itself** a request that fails can now nearly always be planned again, but no shelf is perfect. On eight new stockings with mixed items, one change of the exit raised the requests that pass every strict test from 68 to 123 of 160, better on every shelf. Not one shelf passes them all. [More](#on-stocked-shelves)
+**On a shelf that the arm stocked itself** no shelf is perfect. Of 39 requests whose stored path failed on eight new shelves, 30 worked after planning again. One change of the exit, aimed at the most common fault, raised the requests that pass every strict test from 68 to 123 of 160, better on every shelf. Not one shelf passes them all. [More](#on-stocked-shelves)
 
-**Is it a paper?** the theory and the measurements are a solid core for RA-L, but not enough as they stand. The limit rests on an exact stop, there is one arm with a proof, and there is no real robot. [What is new](#what-is-new-and-what-is-not)
+**Is it a paper?** the theory and the measurements are a solid core for RA-L, but not enough as they stand. The limits ask for a hand that stops within 0.5 mm, there is one arm with a proof, and there is no real robot. [What is new](#what-is-new-and-what-is-not)
 
 ## The theorem and what it assumes
 
-> Items are 20 upright cylinders of 36 mm diameter, each exactly at the centre of its own cell on the 6 × 6 shelf (75 mm pitch). The xArm7 with this gripper takes hold of an item only after a way in with the hand level, in one of 16 directions, at one of two heights or 25 mm above, with the fingers open 6 mm on each side, 5 mm from other items and 3 mm from the shelf, **and the middle of the grasp ends exactly at the centre of the item**. Items not yet taken stand still. Then every arrangement has an item that needs at least 2 relocations, and some arrangement needs no more than 2 for any item.
+> Items are 20 upright cylinders of 36 mm diameter, each exactly at the centre of its own cell on the 6 × 6 shelf (75 mm pitch). The xArm7 with this gripper takes hold of an item only after a way in with the hand level, in one of 16 directions, at one of two heights or 25 mm above, with the fingers open 6 mm on each side, 5 mm from other items and 3 mm from the shelf, **and the middle of the grasp ends at most 0.5 mm beside the centre of the item, in x and in y**. Items not yet taken stand still. Then every arrangement has an item that needs at least 2 relocations, and some arrangement needs no more than 2 for any item.
 
 | Assumption | Lower limit | Kinematic witness |
 |---|---|---|
 | Untouched items | at the cell centres, not moved | same |
 | Relocated items | anywhere, any carry | set down exactly at a free cell centre |
 | Way to an item | as in the theorem, continuous | the same, checked along whole joint paths |
+| Stop at the item | up to 0.5 mm beside its centre | at the centre, off by at most 0.1 mm |
 | Way of the hand after setting down | not used | same rule as the way in |
 | Clearances | 5 mm to items, 3 mm to the shelf | the same, also for the held item |
 | Contact between links | not used (allowed) | excluded |
@@ -52,9 +53,21 @@ Both columns in the middle are for 5 mm to items and 3 mm to the shelf. From 19 
 
 ### What the limit hangs on
 
-**The hand stops exactly at the centre of the item.** This assumption carries the proof, and a reviewer had to point it out. With 6 mm of play on each side a real hand can stop 2 mm beside the centre, and there it sometimes fits where it does not fit at the centre.
+**How exactly the hand stops at the item.** The first version of the proof needed the exact centre, and a reviewer had to point it out. With 6 mm of play on each side a real hand can stop 2 mm beside the centre. So the question was asked again for stops anywhere in a square around the centre:
 
-@@TOL@@
+| Stop beside the centre, at most, in x and in y | Proved at most, 5 and 3 mm, K = 0 / 1 / 2 / 3 / 4 | Proved at most, 6 and 5 mm, K = 1 / 2 / 3 / 4 |
+|---|---|---|
+| 0 | 16 / 19 / 23 / 26 / 28 | 19 / 23 / 26 / 28 |
+| 0.5 mm | **16 / 19 / 23 / 26 / 28** | as for 1 mm |
+| 1 mm | K = 1: 20 | **19 / 23 / 26 / 28** |
+| about 1.9 mm, half a box | K = 1: not below 22 | K = 1: 20 |
+
+- **Within 0.5 mm nothing changes.** This took no new idea, only a closer look at the places where the hand stops: 20 instead of 6 halvings there. For 20 items it took 6 minutes on top of the stored boxes of the exact case.
+- **At 1 mm one motion decides.** At least one arrangement of 20 survives, and in it only the way to the item in the last row, fifth column, after its right neighbour has left. What is in the way is not the hand. It is **link 3, the elbow, at the front edge of the shelf board**. With the hand exactly at the centre it passes the edge at 1.5 mm, at 0.5 mm beside it at 2.2 mm, at 1 mm at 2.9 mm. From about 1.04 mm in x and in y on it has the 3 mm that the rules ask for. So at 1 mm the motion is still impossible in all states that were looked at, by 0.06 mm. The boxes cannot settle that. A reviewer found the same numbers with own code, for all grasps and over the whole square.
+- **At 2 mm the method no longer gives 19, for K = 1 at 5 and 3 mm.** Two searches together show that this arrangement then passes the removal test: for 19 items one on the arm's grid, with nine stops up to 2 mm beside the centre; for the deciding item, which fails on that grid, a finer one with a stop 1.5 mm beside the centre in x and in y. Both are finite grids. The first alone still gives 19 as its largest number. Whether the arm could really serve these 20 with 1, with carrying and putting down, is open. Other K and 6 and 5 mm were not tried.
+- The same proofs cover items that stand off their cell centres, up to 0.5 mm at 5.5 and 3 mm and up to 1 mm at 7 and 5 mm ([R5](removal.md#statements)), if the hand stops exactly at the item where it really stands. The two tolerances share one budget: they do not add.
+
+@@NEAR@@
 
 **What else would break the lower limit:** pushing an untouched item aside, taking two at once, tilting the hand, passing over an item, or a hand less open.
 
@@ -68,11 +81,13 @@ Both columns in the middle are for 5 mm to items and 3 mm to the shelf. From 19 
 
 ## Hand, wrist, links
 
+Everything in this section and the next is for a hand that stops exactly at the centre. No tolerance was proved for it.
+
 | What is modelled | K = 0 | K = 1 |
 |---|---|---|
 | Open hand alone, sides of the shelf open | **24** exactly | **25** exactly, with a side table |
 | Open hand alone, with walls at both sides | 18 exactly | 22 exactly, with a side table |
-| Hand and flange (link 7) | 20 at most | 23 exactly, with a side table |
+| Hand and flange (link 7) | 20 exactly | 23 exactly, with a side table |
 | Hand, flange and wrist (links 6 and 7) | ≤ 19 | ≤ 22 |
 | and reach and joint limits | ≤ 17 | ≤ 21 |
 | and links 3 to 5 against the shelf | ≤ 16 | ≤ 20 |
@@ -90,13 +105,13 @@ For comparison: unit loads that slide on a grid without an arm reach 24 of 36 wi
 
 The commanded opening was varied, the fingers stayed the same. Settings were fixed beforehand.
 
-| Opening on each side | Hand alone, K = 0 | Whole arm, proved at most, K = 0 / 1 | On the arm's grid, K = 0 / 1 (removal; inside the shelf) | The executed 20 items at K = 2, same joint paths |
+| Opening on each side | Hand alone, K = 0 | Whole arm, proved at most, K = 0 / 1 | On the arm's grid, K = 0 / 1 (removal; inside the shelf) | The 20 items at K = 2: same joint paths, checked with this opening |
 |---|---|---|---|---|
 | 4 mm | 24 | 16 / 19 | 15 / 19; 15 / 18 | 20 of 20 loading steps, 20 of 20 requests |
 | 6 mm (nominal) | 24 | 16 / 19 | 15 / 19; 15 / 18 | 20 of 20 loading steps, 20 of 20 requests |
 | 8 mm | 20 to 24 | 16 / 19 | 15 / 19; 15 / 18 | 19 of 20 loading steps, 14 of 20 requests. The wider fingers come too near to items; twice the free motion outside comes too near to the shelf |
 
-The opening changes single motions, not the capacity. At 8 mm the 24-item arrangement of the hand alone no longer works: the four items in the back corners stay. Solution time hardly changed: 1.1 to 1.5 CPU hours for K = 1 at 4 and 8 mm, nearly all for geometry. Other openings were not executed in simulation.
+The opening changes single motions, but not the proved limits or the largest numbers on the grid. The true capacity at K = 0 stays open, 15 or 16. At 8 mm the 24-item arrangement of the hand alone no longer works: the four items in the back corners stay. Solution time hardly changed: 1.5 CPU hours for K = 1 at 4 and at 8 mm, nearly all for geometry. Other openings were not executed in simulation.
 
 ## A second arm
 
@@ -166,13 +181,13 @@ A Franka Panda with the same gripper, shelf, clearances and grid. Its shoulder s
 | **Sum of 160** | **149** | **151** | **68** | **123** |
 | **Complete shelves of 8** | **1** | **2** | **0** | **0** |
 
-A plans every request again whose stored path is not strict; B does the same with the change. Better on 8 of 8 shelves (sign test, p = 0.008). In B, 14 requests still swing back, 22 touch something (3 mm wide passages; some do both), 9 find no plan. The arm loaded all 20 items on every shelf.
+A plans every request again whose stored path is not strict; B does the same with the change, and may try 12 ways out per plan instead of 8. In the end it made fewer plans, 152 against 255. B asks for something that the strict tests judge. So this repairs one known fault; it does not show general robustness. Better on 8 of 8 shelves (sign test, p = 0.008). In B, 14 requests still swing back, 22 touch something (3 mm wide passages; some do both), 9 find no plan. The arm loaded all 20 items on every shelf.
 
 ## What is new and what is not
 
 **Known, and not ours:** letting removed obstacles vanish (assembly sequencing since 1997, delete relaxation in task planning); implicit hitting sets; "no path" from boxes; hardness of the shortest removal sequence. See [related.md](related.md).
 
-**Ours, as far as we found:**
+**Ours, as far as we found** (we read abstracts and selected passages, not every paper in full):
 1. A limit on the worst-case number of relocations over *all* arrangements, for a real arm and continuous motion.
 2. The use of access alone for it: valid for any carry and any parking place, tight at K = 1, and within 1 and 2 items at K = 2 and 3.
 3. The measured split into hand, wrist, links and shelf.
@@ -181,7 +196,7 @@ A plans every request again whose stored path is not strict; B does the same wit
 
 ## Open
 
-- **Hand that stops beside the centre.** The largest gap between the theorem and practice.
+- **Hand that stops 1 to 2 mm beside the centre.** The proofs end at 0.5 mm (5 and 3 mm) and 1 mm (6 and 5 mm). A real hand with this much play is not that exact without sensing.
 - 16 items at K = 0, 23 at K = 2, 25 and 26 at K = 3: neither excluded nor reached. The smallest missing fact for 16 is one arrangement: with rows from the front `XX..XX / XX..XX / X....X / .....X / XX..X. / ..X..X`, its items survive the boxes.
 - 11 boxes near the front edge of the shelf, in the independent test of single boxes, stayed undecided. No allowed state was found in the one that was searched longest.
 - Clearance 0: stopped at 45 GB of memory. So nothing is known about how much of the limit comes from the 5 and 3 mm.
@@ -200,9 +215,9 @@ Without the simulator:
 With the simulator's model of the arm, which is private:
 
     python -m sim.moved --margin 0.005 --clear 0.003 --out grid/base
-    python -m sim.certify --removal --moves 1 --items 22 21 20 --all --grid grid/base --folder boxes --out r/rm      about 1.5 CPU hours, 9 GB; larger K are faster with the same boxes
-    python -m sim.recheck r/rm_1_20.json.gz --hand empty --depth 6 --merged --folder boxes
-    python -m sim.certify ... --skip 4                                 without the arm above the wrist (3, 1: see sim/certify.py); --gap 4: other opening; --off 1: stop within 1 mm
+    python -m sim.certify --removal --moves 1 --items 22 21 20 --all --stop 0.5 --ends 20 --grid grid/base --folder boxes --out r/rm      up to 1.5 CPU hours and 24 GB; larger K are faster with the same boxes
+    python -m sim.recheck r/rm_1_20.json.gz --hand empty --depth 6 --ends 20 --merged --folder boxes
+    python -m sim.certify ... --skip 4                                 without the arm above the wrist (3, 1: see sim/certify.py); --gap 4: other opening; --off 1: items up to 1 mm off
     CLEARANCES=0.006,0.005 python -m sim.kinematic plan --run r/20 --moves 2 --tables tab6 --margin 0.006 --out k/20
     python -m sim.kinematic check --run r/20 --moves 2 --out k/20
     python -m sim.panda check --model panda.xml;  python -m sim.panda tables --model panda.xml --out grid/panda;  python -m sim.panda capacity --grid grid/panda

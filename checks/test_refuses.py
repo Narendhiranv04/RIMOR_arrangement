@@ -101,7 +101,7 @@ assert code == 1 and last == "FAIL"
 code, last = again(dict(few, blocks=few["blocks"] + [pairs[1]]))
 print("a block that forgets the way over the outside:", code, last, flush=True)
 assert code == 1 and last == "FAIL"
-for more in (["--margin", "0.006"], ["--clear", "0.005"], ["--hand", "planner"], ["--gap", "4"], ["--off", "1"]):
+for more in (["--margin", "0.006"], ["--clear", "0.005"], ["--hand", "planner"], ["--gap", "4"], ["--off", "1"], ["--stop", "0.5"]):
     code, last = again(copy.deepcopy(few), *more)
     print(*more, code, last, flush=True)
     assert code and "REFUSED" in last

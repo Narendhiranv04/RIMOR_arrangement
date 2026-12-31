@@ -2,7 +2,7 @@
 
 29 and 30 December 2026. The question: a given set of items, a shelf of 6 × 6 cells, one arm that reaches in from the front. Which arrangement keeps the largest number of other items that must be moved, over all wanted items, as small as possible?
 
-*Added on 31 December 2026: these limits need the hand to stop exactly at the centre of the item it takes. With a stop up to 0.5 mm beside it, the proof at 5 and 3 mm no longer closes. [The next review](certified_review.md#what-the-limit-hangs-on) has the numbers, simpler proofs and more limits.*
+*Added on 31 December 2026: these limits ask the hand to stop exactly at the centre of the item it takes, which this page does not say clearly enough. For 20 items with 1 relocation [the next review](certified_review.md#what-the-limit-hangs-on) proves the same for a stop up to 0.5 mm beside the centre; at 2 mm that proof does not work any more. The other limits on this page, such as 15 for no relocation and 18 inside the shelf, are still for the exact stop. The next review also has simpler proofs and more limits.*
 
 ![Capacities by strength of evidence](figures/final_capacity.png)
 

@@ -38,7 +38,7 @@ An item that the hand reaches disappears at cost 1. Nothing is assumed about how
 
 **What must be included in what.** A lower limit transfers to a motion only if the motion is in its model. So a witness counts for the upper side only if all of its ways to an item satisfy the third column block above. Rule I with destinations is inside `D`: every plan under rule I is a plan of `D`. Rule II is not inside rule I, nor the other way round. `D` contains the ways in of both, if the hand is open to at least the stated width on the way in.
 
-**What could break `D`.** Pushing an untouched item aside; taking two items at once; tilting the hand; passing over an item; coming with fingers less open; a layout off the cell centres; a hand that stops beside the centre of the item it takes.
+**What could break `D`.** Pushing an untouched item aside; taking two items at once; tilting the hand; passing over an item; coming with fingers less open; a layout off the cell centres; a hand that stops farther beside the centre of the item it takes than the proof allows.
 
 ## Steps and gates
 
@@ -61,7 +61,7 @@ Limits: 48 CPU hours in all, three threads, no GPU. A stopped search is reported
 Development, three spent stockings (mixed120, hard104, hard103). All requests are judged by the strict tests: contact, drift of untouched items, and the item never coming back over the front edge once it is out. The common failure is the last one: the free arm motion to the handoff swings the item back over the shelf edge.
 
 - **A:** a stored path that is not strict is planned again, up to three times.
-- **B:** the same, and on the way to the handoff the held item must stay 15 mm, or if that finds nothing 8 mm, in front of the shelf. Nothing else differs. `sim.settled --strict --outside 0.015 0.008`.
+- **B:** the same, and on the way to the handoff the held item must stay 15 mm, or if that finds nothing 8 mm, in front of the shelf. Nothing else differs (added later: with two distances to try, one plan of B may test up to 12 ways out, one of A up to 8). `sim.settled --strict --outside 0.015 0.008`.
 
 Test: eight new stockings, mixed132 to mixed135 and hard112 to hard115, 20 items, K = 2, arrangement search and stocking as in the last phase (`sim.realise`). A and B start from the same stocked state. Reported in this order: shelves with all 20 requests strict; shelves with all 20 requests served; strict requests per shelf, A against B, with the shelf as the unit. An inventory that finds no arrangement or is not stocked completely stays in the count as such. No further change after the first result.
 
@@ -75,6 +75,6 @@ Test: eight new stockings, mixed132 to mixed135 and hard112 to hard115, 20 items
 | Clearance 0 / 0 mm at 22 items: stopped, no answer | Out of memory at 45 GB after 1.6 CPU hours |
 | Witnesses for 15, 21, 22 and 24 items added | The limits from removal reached further than expected, so the other side was tried as well |
 | Kinematic check extended: the way between handoff and shelf when loading, the solid base under the board, tolerances and joint limits enforced, fingers closed on the item, fingers opening and closing. Paths that failed were planned again | The reviewer found the first gap: 2.77 mm to the ceiling where 3 mm is asked |
-| How exactly the hand has to stop at the item: new runs | The reviewer showed that the limit depends on it |
+| How exactly the hand has to stop at the item: new runs with stops up to 0.25, 0.5 and 1 mm beside the centre, and more halvings for these states | The reviewer showed that the limit depends on it. The limits quoted in the report are those for 0.5 mm |
 | "Wanted item moved first" is allowed for `D` | The table said otherwise. R1 covers it |
 | Panda: base at the xArm7's shoulder height (0.387 m), own joint limits | "Same reach centre" as written above. It was not executed: grid only |

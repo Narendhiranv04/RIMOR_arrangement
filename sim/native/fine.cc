@@ -70,6 +70,8 @@ static double hull(const double* X, const double* Y, int n, double low, double h
   return hypot(vx, vy);
 }
 static double BALL = 0;                                  // a way may start anywhere within this distance of a cell centre (m); 0: exactly there. For items that stand off their cells
+static double STOP = 0;                                  // the exact ends become squares of this half width (m) around the cell centres: the hand may stop beside the item's middle
+static int ENDS = 0;                                     // halvings for these squares if more than for the boxes on the way; they are few, and ways hang on them
 struct Cut { int step; B cells; };
 // A part of a box, for each of the arm's (at most 4) postures: cells whose item is too close everywhere in the part, and cells whose item is too close at its
 // centre. ~0: the posture is out whatever stands there, and the centre itself is out. may: cells whose item can matter in the part at all. clear: the shelf cannot stop
@@ -375,6 +377,8 @@ static double SCALE = 1;                                // below 1 the boxes no 
 extern "C" void fine_clear(double d) { CLEAR = d; }
 extern "C" void fine_empty(int on) { EMPTY = on; }
 extern "C" void fine_ball(double r) { BALL = r; }
+extern "C" void fine_stop(double r) { STOP = r; }
+extern "C" void fine_ends(int n) { ENDS = n; }
 extern "C" void fine_skip(int bits) { SKIP = bits; }
 extern "C" void fine_limits(double* o) { const double v[6] = {HI2, LO4, HI4, LO6, HI6, FULL}; memcpy(o, v, sizeof v); }
 extern "C" void fine_scale(double s) { SCALE = s; }
@@ -500,8 +504,8 @@ static bool known(const Fine::Table& T, int64_t box, B O, int depth) {
   return false;
 }
 // Look closer at one box: is it shut after all with O occupied? The answer is kept.
-static bool closer(Fine& f, int t, int p, int s, B O, int depth, int cell = -1) {      // cell: only the states exactly at the centre of this cell
-  auto& T = f.t[t]; const int64_t box = cell < 0 ? (int64_t)p * f.nf + s : f.spot(cell, s); f.looked++; const double x = f.x0 + f.h * (p / f.ny), y = f.y0 + f.h * (p % f.ny), q = -M_PI + 2 * M_PI / f.nf * s, h = cell < 0 ? f.h / 2 : 0, hq = M_PI / f.nf;
+static bool closer(Fine& f, int t, int p, int s, B O, int depth, int cell = -1) {      // cell: only the states at the centre of this cell, within STOP
+  auto& T = f.t[t]; const int64_t box = cell < 0 ? (int64_t)p * f.nf + s : f.spot(cell, s); f.looked++; const double x = f.x0 + f.h * (p / f.ny), y = f.y0 + f.h * (p % f.ny), q = -M_PI + 2 * M_PI / f.nf * s, h = cell < 0 ? f.h / 2 : STOP, hq = M_PI / f.nf;
   Place P{f, T.yaw, T.R7, T.R7.p.z, T.c, T.w, 0, 0, T.open}; P.items = true; P.O = O; P.low = T.w[0].hi[2]; B all = 0;
   auto it = T.root.find(box); if (it == T.root.end()) { T.parts.push_back(P.part(x, y, q, h, h, hq)); it = T.root.emplace(box, (int)T.parts.size() - 1).first; }
   const int r = P.ask(T, it->second, x, y, q, h, h, hq, depth, all);
@@ -538,9 +542,9 @@ static bool sure(Fine& f, int t, int a, int b, B O, B* met) {
       before = e; p = f.step[e].from;
     }
     // Is the item allowed exactly at the two centres? If not, the joint-7 steps next to it are looked at too, and another way is tried.
-    bool all = true; auto spot = [&](int c, int p, int s) {
-      if (known(T, f.spot(c, s), O, f.depth) || !closer(f, t, p, s, O, f.depth, c)) return;
-      all = false; for (int d : {1, f.nf - 1}) for (int u = (s + d) % f.nf; u != s && !known(T, f.spot(c, u), O, f.depth) && closer(f, t, p, u, O, f.depth, c); ) u = (u + d) % f.nf;
+    bool all = true; const int most = std::max(ENDS, f.depth); auto spot = [&](int c, int p, int s) {
+      if (known(T, f.spot(c, s), O, most) || !closer(f, t, p, s, O, most, c)) return;
+      all = false; for (int d : {1, f.nf - 1}) for (int u = (s + d) % f.nf; u != s && !known(T, f.spot(c, u), O, most) && closer(f, t, p, u, O, most, c); ) u = (u + d) % f.nf;
     };
     if (BALL <= 0) spot(a, way.back().first, way.back().second); if (z >= 0) spot(b, z, way.front().second);
     if (!all) { f.spent += std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count(); continue; }

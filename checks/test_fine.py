@@ -39,6 +39,8 @@ if __name__ == "__main__":
     ap.add_argument("--hand", choices=boxes.WIDTH, default="planner", help="as in sim.certify")
     ap.add_argument("--depth", type=int, default=0)
     ap.add_argument("--cuts", type=int, default=0)
+    ap.add_argument("--stop", type=float, default=0, help="mm, as in sim.certify: statements about an item are then tested anywhere in this square")
+    ap.add_argument("--ends", type=int, default=0, help="as in sim.certify")
     a = ap.parse_args()
     B = boxes.bodies(a.hand)                                                             # before Moved, which changes the clearance for this process
     A, total, tight, past = Moved(clear=a.clear, hand=a.hand), np.zeros(5, np.int64), np.zeros(4, np.int64), np.zeros(2, np.int64)
@@ -46,7 +48,7 @@ if __name__ == "__main__":
     held = a.hand != "empty"
     rng, one = np.random.default_rng([a.seed, 5]), np.uint64(1)
     for k in range(lo, hi + 1):
-        F, g = Fine(B, a.step / 1000, a.steps, a.margin, a.folder, a.extra, [k], depth=a.depth, clear=a.clear), A.grasps[k % 32]
+        F, g = Fine(B, a.step / 1000, a.steps, a.margin, a.folder, a.extra, [k], depth=a.depth, clear=a.clear, stop=a.stop / 1000, ends=a.ends), A.grasps[k % 32]
         lift = A.s.TS.CARRY_LIFT if k < 32 else 0
         z, zi = g["position"][2] + lift, A.e.obj_pos("i00")[2] + lift
         n = np.zeros(5, np.int64)
@@ -74,7 +76,7 @@ if __name__ == "__main__":
         for i in np.concatenate(pick) if pick else []:
             place, s = divmod(int(r["box"][i]), a.steps)
             spot = place - len(F.X) * len(F.Y)                                     # from 0 on: the item exactly at the centre of this cell
-            x, y = boxes.XY[spot] if spot >= 0 else (F.X[place // len(F.Y)] + rng.uniform(-0.5, 0.5) * F.step, F.Y[place % len(F.Y)] + rng.uniform(-0.5, 0.5) * F.step)
+            x, y = boxes.XY[spot] + rng.uniform(-1, 1, 2) * a.stop / 1000 if spot >= 0 else (F.X[place // len(F.Y)] + rng.uniform(-0.5, 0.5) * F.step, F.Y[place % len(F.Y)] + rng.uniform(-0.5, 0.5) * F.step)
             nf = int(rng.integers(900, 1500))
             key, _, mask, hand = A.pose(np.array([x, y, z]), g["R"], nphi=nf, margin=a.margin, item=(x, y, zi) if held else None)
             q7 = -np.pi + 2 * np.pi * (key >> 3) / nf

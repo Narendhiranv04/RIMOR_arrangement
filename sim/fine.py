@@ -65,12 +65,14 @@ def cloud(pieces, off=3e-4, more=60):
 
 
 class Fine:
-    def __init__(self, B, step, nf, margin, folder=None, extra=0, only=None, sure=True, shift=(0, 0, 0), item=1.0, arm=1.0, depth=0, clear=0.003, skip=0, ball=0.0):
+    def __init__(self, B, step, nf, margin, folder=None, extra=0, only=None, sure=True, shift=(0, 0, 0), item=1.0, arm=1.0, depth=0, clear=0.003, skip=0, ball=0.0, stop=0.0, ends=0):
         """B: sim.boxes.bodies(). sure=False: no slack, box centres only; for finding motions, not for proofs. folder: keeps the tables of the arm's space.
         shift: another shelf: moved by (dx, dz) as seen from the robot, dx <= 0 (nearer), and its ceiling lower by the third number. Cells move along.
         depth: boxes on a way that nothing blocks are halved up to this often before the way is believed. What was found out is kept by keep().
         skip: conditions to leave out (native/fine.cc, SKIP): "no" is then weaker, and still holds for the real arm. One value for all tables of a process.
         ball: a way to the front may start anywhere within this distance (m) of the cell centre. With items up to d off their cells, use ball = d and margin - d (docs/removal.md).
+        stop: the same, but in a square of this half width (m) instead of whole boxes; at most half a box.
+        ends: how often the states exactly at a cell (or within stop) are halved, if more than depth.
         One value of the hand (sim.boxes.bodies) and of clear for all tables of a process.
         margin, clear: least distance to other items and to the shelf (m).
         item, arm: experiments only. Shares of the box size that are allowed for around items and for the arm; below 1 nothing is proved.
@@ -81,7 +83,10 @@ class Fine:
         self.L.fine_clear(D(clear))
         self.L.fine_skip(int(skip))
         self.L.fine_ball(D(ball))
-        self.skip, self.ball = skip, ball
+        self.L.fine_stop(D(stop))
+        self.L.fine_ends(int(ends))
+        self.skip, self.ball, self.stop, self.ends = skip, ball, stop, ends if ends > depth else 0
+        assert 0 <= stop <= step / 2 and not (stop and ball)
         assert dx <= 0, "native/fine.cc has the back wall of the original shelf: too strict for one that is farther away"
         walls = WALLS.copy()
         empty = B.get("hand") == "empty"
@@ -173,7 +178,7 @@ class Fine:
         return Path(self.folder) / f"{self.name(k, key, depth, margin)}.npz"
 
     def name(self, k, key, depth, margin):
-        return f"c{k:02d}-{key}-{depth}-{margin * 1e3:g}{f'-s{self.skip}' if self.skip else ''}{f'-b{self.ball * 1e3:g}' if self.ball else ''}"
+        return f"c{k:02d}-{key}-{depth}-{margin * 1e3:g}{f'-s{self.skip}' if self.skip else ''}{f'-b{self.ball * 1e3:g}' if self.ball else ''}{f'-e{self.stop * 1e3:g}' if self.stop else ''}{f'-x{self.ends}' if self.ends else ''}"
 
     def results(self, t):
         """What was found out about single boxes of a table: open boxes, and rows (box, cells, kind), kind 0: shut while the cells are occupied, 1: open while empty, 100 + d: undecided after d halvings."""

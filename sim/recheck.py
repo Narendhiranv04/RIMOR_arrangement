@@ -198,6 +198,7 @@ if __name__ == "__main__":
     ap.add_argument("--steps", type=int, default=128)
     ap.add_argument("--extra", type=int, default=2)
     ap.add_argument("--depth", type=int, default=9)
+    ap.add_argument("--ends", type=int, default=0, help="as for sim.certify")
     ap.add_argument("--margin", type=float, help="m; what a proof says about its conditions is used, and another value here is refused")
     ap.add_argument("--clear", type=float)
     ap.add_argument("--part", default="0/1", help="i/n: every n-th grasp, starting with the i-th")
@@ -207,6 +208,7 @@ if __name__ == "__main__":
     ap.add_argument("--skip", type=int)
     ap.add_argument("--gap", type=float)
     ap.add_argument("--off", type=float, help="needs --merged")
+    ap.add_argument("--stop", type=float, help="needs --merged")
     ap.add_argument("--merged", action="store_true", help="the faster check: ways to the front, and under rule I blocks between two cells as well")
     ap.add_argument("--compare", type=int, default=0, help="with --merged: this many blocks of each grasp, half of them with a cell taken out, by both checks")
     a = ap.parse_args()
@@ -225,7 +227,7 @@ if __name__ == "__main__":
             raise SystemExit(f"REFUSED: the proof speaks about {name} = {v}, not {getattr(a, name)}")
         else:
             setattr(a, name, v)
-    assert not a.off or a.merged and not a.compare
+    assert not (a.off or a.stop) or a.merged and not a.compare
     a.margin -= a.off / 1000
     B, blocks = boxes.bodies(a.hand, a.gap and a.gap / 1000), sorted({(x, y, tuple(sorted(S))) for f in a.proof for x, y, S in read(f)["blocks"]})
     blocks = blocks[::max(1, len(blocks) // a.most)] if a.most else blocks
@@ -234,7 +236,7 @@ if __name__ == "__main__":
     bad, t0 = 0, time.time()
     a.front |= a.hand == "empty" and not a.merged
     for k in range(i, len(B["grasps"]), n):
-        T = Table(Fine(B, a.step / 1000, a.steps, a.margin, a.folder, a.extra, [k], depth=a.depth, clear=a.clear, skip=a.skip, ball=a.off / 1000), B, k, a.margin)
+        T = Table(Fine(B, a.step / 1000, a.steps, a.margin, a.folder, a.extra, [k], depth=a.depth, clear=a.clear, skip=a.skip, ball=a.off / 1000, stop=a.stop / 1000, ends=a.ends), B, k, a.margin)
         if a.merged:
             assert a.hand == "empty" or all(b == 36 for _, b, _ in blocks)
             G = Merged(T)

@@ -171,7 +171,7 @@ def claims(rule):
     """The conditions that a proof speaks about, from its text."""
     get = lambda word, other=None, kind=float: (lambda m: kind(m[1]) if m else other)(re.search(word, rule))
     return dict(margin=get(r"([\d.]+) mm to items"), clear=get(r"([\d.]+) mm to the shelf"), hand=get(r"hand: (\w+)", "planner", str), turn="turning outside" in rule, skip=get(r"left out: (\d+)", 0, int),
-                gap=get(r"open ([\d.]+) mm"), off=get(r"up to ([\d.]+) mm off", 0.0))
+                gap=get(r"open ([\d.]+) mm"), off=get(r"up to ([\d.]+) mm off", 0.0), stop=get(r"stops up to ([\d.]+) mm beside", 0.0))
 
 
 def planted(p):

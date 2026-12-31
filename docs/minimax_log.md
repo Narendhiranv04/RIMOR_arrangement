@@ -49,7 +49,7 @@ Tried and dropped: a proof for K = 2 (about 20 rounds an hour), 5 and 3 mm with 
 | Is the hand the bottleneck? | Hand alone in the plane, from both sides; then parts of the arm added | No: 24 and 25 items for the hand alone |
 | Does the opening of the fingers matter? | 4, 6, 8 mm | Not for the limits. For single motions, yes |
 | Another arm? | Panda with the same hand, grid only | 14 and 20 (removal) instead of 15 and 19 |
-| What does the proof hang on? | Hand may stop beside the centre | On the exact stop. The grid with stops up to 2 mm beside gives the same numbers |
+| What does the proof hang on? | Hand may stop beside the centre, in a square around it | On a stop within 0.5 mm at 5 and 3 mm, 1 mm at 6 and 5 mm. At 2 mm one arrangement of 20 passes the test on the grid. The elbow at the front edge of the board decides, not the hand |
 | Why do stocked shelves fail strict tests? | Item kept in front of the shelf on its way to the handoff | 68 to 123 of 160 strict requests on new stockings, still no perfect shelf |
 
 Tried and dropped: clearance 0 (out of memory at 45 GB), items up to 1.8 mm off their centres (21 items stay open), proving 23 items at K = 2.
