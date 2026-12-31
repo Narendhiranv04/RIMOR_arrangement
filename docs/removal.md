@@ -27,7 +27,7 @@ So the number of relocations is at least `min {k : D(t, S, k)}`. What the proof 
 - the hand's way out after setting an item down may be of any kind;
 - the wanted item itself may be moved to another cell first.
 
-What **breaks** it: pushing an untouched item aside or lifting it with another one; coming in tilted, over the items, or with the fingers less open than agreed; items that stand elsewhere at the start than assumed (but see R5).
+What **breaks** it: pushing an untouched item aside or lifting it with another one; coming in tilted, over the items, or with the fingers less open than agreed; items that stand elsewhere at the start than assumed (but see R5); a hand that stops beside the centre of the item it takes (but see R5a).
 
 **R2 (monotone).** `D(t, S, k)` stays true if other items are taken out of `S`. *Proof.* Drop them from the chain and use R0. ∎
 So a set that fails can be cut down to a smallest one, and every layout above it fails. The search of [cover.md](cover.md#from-geometry-to-layouts) works unchanged.
@@ -40,6 +40,8 @@ So the capacity `N_D(K)` under `D` is the capacity of this shelf *with* a side t
 
 **R5 (items off their centres).** Let every item stand up to `δ` from its cell centre, in any direction. If no layout of `N` items passes with clearance `m − δ` to items at the exact centres, where a way in may end anywhere within `δ` of the centre of its item's cell, then none passes with clearance `m` for the displaced items.
 *Proof.* A way in to the displaced item at `x` ends within `δ` of the centre of `x`. It keeps `m` from each displaced item, so at least `m − δ` from the same item at its centre. The shelf has not moved. So `P` for the displaced layout implies the weaker `P` for the exact one, and the same chain works. ∎
+
+**R5a (how exactly the hand stops).** The access rule asks the hand to stop exactly at the centre of the item. If it may stop up to `δ` beside it, the same question with clearance `m` and ways that end within `δ` gives the limit. This is weaker than it looks: with fingers 6 mm open on each side the hand can fit 2 mm beside the centre between two neighbours, but not at the centre. So the limits depend on `δ`; the [review](certified_review.md#what-the-limit-hangs-on) has numbers. A run with `--off δ --margin m + δ` answers both questions at once: exact items and a hand that stops within `δ` at clearance `m`, and items off by up to `δ` at clearance `m + δ`.
 
 **R6 (structure and cost).** The sets of items that can be taken out one after the other are closed under union, so they form an antimatroid. A layout is loadable if the whole set is one of them, and `D` asks for its shortest path to `t`. For fixed `K` this takes at most about `n^K` questions about access. For free `K` it is NP-hard.
 *Proof of hardness.* Take a set cover problem with elements `u` and sets `s`. The way to `t` is blocked by one item for every `u`; the item for `u` can be reached once some item `s` with `u ∈ s` is gone; the items `s` can always be reached. Then `D` needs the number of elements plus the smallest cover. ∎ (This uses access rules that need not come from a shelf.)
@@ -59,7 +61,7 @@ The rule is point 2, 3, 4 and 6 of rule I in [cover.md](cover.md#rules-of-motion
 
 Leave the arm out: no links, no joints, no reach. Since a level hand with a fixed direction only slides, and items are as tall as the space, `P` becomes a question in the plane: can a rigid outline slide from the cell to the front among discs? `sim/hand.py` answers it from both sides. In the **outer** model a square of positions is shut only if every point in it is; in the **inner** model it is open only if every point in it is. Where both give the same capacity, the number is exact for continuous motion, up to double precision.
 
-Each condition that is left out can only add ways. So what the hand alone excludes is excluded for every arm that carries this hand this way.
+Each condition that is left out can only add ways. So what the hand alone excludes is excluded for every arm that brings this hand in level, in one fixed direction out of the 16, open by 6 mm on each side, to the exact centre of the item.
 
 ## Proof files
 

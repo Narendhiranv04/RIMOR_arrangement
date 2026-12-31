@@ -1,6 +1,7 @@
 """A layout served exactly by motion alone: every item stands and is set down exactly at a cell centre, no physics. The upper side of docs/removal.md.
 
   CLEARANCES=0.006,0.005 python -m sim.kinematic plan --run r/20 --moves 2 --tables tab6 --margin 0.006 --out k/20       plan loading and every request
+  python -m sim.kinematic drop --run r/20 --moves 2 --out k/20                                                          forget the plans that failed the last check; plan then makes new ones
   python -m sim.kinematic check --run r/20 --moves 2 --out k/20 [--margin 0.005 --clear 0.003]                          check them with other code
 
 plan uses the planner of sim.witness and keeps a path only if it passes the check below. Instead of executing a relocation, the item is put exactly at the centre of its new cell.
@@ -19,7 +20,7 @@ import numpy as np
 from .arm import CELLS
 from .replay import steps_of
 
-LIM = dict(item=5e-3, shelf=3e-3, wanted=0.0, held_item=5e-3, held_shelf=3e-3, board=-1e-4, self=0.0)
+LIM = dict(item=5e-3, shelf=3e-3, wanted=0.0, held_item=5e-3, held_shelf=3e-3, board=-1e-4, self=0.0, grip=4e-3)
 
 
 def plan(a):
@@ -47,6 +48,7 @@ def plan(a):
             r = zero()
             way, _, _, fine = legs(C, p["plan"], list(at), last, loading, r)
             bad = next((kind for kind, qs, *w in way if not C.path(np.atleast_2d(qs), *w)), None)
+            bad = bad or ("tolerances" if fine and not exact(C, way, r) else None) or (fine and closed(C, way))
             if fine and not bad:
                 return p
             B.why.append(f"check: {bad} {C.failed if bad else r}")
@@ -133,26 +135,57 @@ class Checker:
         self.geoms = [(g, k) for g, k in self.geoms if k is not None]
         mujoco.mj_kinematics(m, d)
         o = [d.xpos[b].copy() for b in self.links]
-        self.len = np.zeros((len(self.geoms), 7))                              # farthest that a point of the geom can be from the axis of joint j
-        for i, (g, k) in enumerate(self.geoms):
-            for j in range(k + 1):
-                self.len[i, j] = sum(np.linalg.norm(o[x + 1] - o[x]) for x in range(j, k)) + np.linalg.norm(d.geom_xpos[g] - o[k]) + m.geom_rbound[g]
+        self.fingers = {}
+        for name, w in (("closed", 2 * float(m.geom_size[int(e._obj_geoms[0][0])][0])), ("open", self.open)):      # closed: on the item
+            d.qpos[e.grip_qadr] = q = e._finger_q(w)
+            mujoco.mj_kinematics(m, d)
+            far = np.zeros((len(self.geoms), 7))                                 # farthest that a point of the geom can be from the axis of joint j
+            for i, (g, k) in enumerate(self.geoms):
+                for j in range(k + 1):
+                    far[i, j] = sum(np.linalg.norm(o[x + 1] - o[x]) for x in range(j, k)) + np.linalg.norm(d.geom_xpos[g] - o[k]) + m.geom_rbound[g]
+            self.fingers[name] = np.array(q, float), far
+        self.len = self.fingers["open"][1]
+        self.range = np.array([m.jnt_range[j] for j in self.jnt])
         self.cols = [int(g) for g in e._col_ids]
+        self.board = self.m.geom("floor_board").id
         self.item, a = int(e._obj_geoms[0][0]), e.obj_qadr[0]                    # a loose item stands for the held one
         self.free, self.away = slice(a, a + 7), np.array([9, 9, 9, 1, 0, 0, 0.0])
         for q in e.obj_qadr:
             d.qpos[q:q + 3] = 9, 9, 9
         self.held_len = np.array([sum(np.linalg.norm(o[x + 1] - o[x]) for x in range(j, 6)) + np.linalg.norm(d.site_xpos[e.site_id] - o[6]) for j in range(7)])
-        self.shelf = [m.geom(n).id for n in ("floor_board", "back_wall", "ceiling", "front_step")]
+        self.shelf = [m.geom(n).id for n in ("base", "floor_board", "back_wall", "ceiling", "front_step")]
         self.site, self.r, self.h = e.site_id, float(m.geom_size[self.cols[0]][0]), 2 * float(e.table_z)
         x = e.obj_pos("i00")
         self.half = float(x[2] - e.table_z)                                    # half the item's height
-        self.worst, self.pieces = {}, 0
+        self.worst, self.pieces, self.failed = {}, 0, None
         ex = {tuple(sorted((int(x) >> 16, int(x) & 0xFFFF))) for x in m.exclude_signature}
         body, par = m.geom_bodyid, m.body_parentid
         self.pairs = [(i, j) for i, (g, a) in enumerate(self.geoms) for j, (h, b) in enumerate(self.geoms) if b > a + 1
                       and tuple(sorted((int(body[g]), int(body[h])))) not in ex]
         self.base = [(g, j) for g in self.fixed for j, (h, b) in enumerate(self.geoms) if b > 0]
+
+    def grip(self, name):
+        q, self.len = self.fingers[name]
+        self.d.qpos[self.e.grip_qadr] = q
+
+    def pinch(self, q, stands):
+        """The fingers close or open with the hand at rest at q: least distance to other items and to the shelf at nine openings from open to closed."""
+        (a, _), (b, _) = self.fingers["open"], self.fingers["closed"]
+        self.pose(q)
+        for c, g in zip(self.cells, self.cols):
+            self.m.geom_pos[g, :2] = 50, 50
+        for k, xy in enumerate(stands):
+            self.m.geom_pos[self.cols[k], :2] = xy
+        items = shelf = 0.05
+        for t in np.linspace(0, 1, 9):
+            self.d.qpos[self.e.grip_qadr] = a + t * (b - a)
+            self.mj.mj_kinematics(self.m, self.d)
+            for g, k in self.geoms:
+                if k == 6:
+                    items = min([items, *(self.near(g, c, items) for c in self.cols[:len(stands)])])
+                    shelf = min([shelf, *(self.near(g, h, shelf) for h in self.shelf)])
+        self.grip("open")
+        return items, shelf
 
     def below(self, b, top):
         while b:
@@ -208,7 +241,7 @@ class Checker:
                 if np.hypot(*(p[:2] - xy)) < self.m.geom_rbound[self.item] + self.r + x + 0.01:
                     good &= seen("held item to items", self.near(self.item, self.cols[k], x + 0.01) - far, lim["held_item"])
             for h in self.shelf:
-                board = h == self.shelf[0] and np.abs(T[:2, 2]).max() < 1e-3     # upright over the board: it may stand on it
+                board = h == self.board and np.abs(T[:2, 2]).max() < 1e-3     # upright over the board: it may stand on it
                 need = lim["board" if board else "held_shelf"]
                 if board:
                     lo, hi = self.d.geom_xpos[h] - self.m.geom_size[h], self.d.geom_xpos[h] + self.m.geom_size[h]
@@ -271,8 +304,7 @@ def legs(C, step, at, last, loading, r):
     way = [("free", get["to_front"] if last else dict(P[:names.index("close")])["to_front"], others, here, None), ("in", get["reach"], others, here, None), ("carry", np.vstack(carried), others, None, held)]
     dst = None
     if last:
-        if not loading:                                                          # loading starts upright in front of the shelf (sim.replay.stock)
-            way.append(("out", get["carry_out"], others, None, held))
+        way.append(("out", get["carry_out"], others, None, held))                # loading is unloading reversed: it starts at the handoff
     else:
         g2, _ = C.pose(get["retreat"][0])
         dst = min(CELLS, key=lambda c: np.hypot(*(xy_of(c) - g2[:2])))
@@ -305,6 +337,35 @@ def legs(C, step, at, last, loading, r):
     return way, src, dst, bool(legal)
 
 
+def closed(C, way):
+    """The legs with an item in the hand once more with the fingers on the item, where their tips reach farther forward. Clearance to items and shelf: LIM["grip"]."""
+    keep = dict(LIM)
+    C.grip("closed")
+    LIM.update(item=LIM["grip"], shelf=min(LIM["shelf"], LIM["grip"]))
+    try:
+        return next((kind for kind, qs, *w in way if w[2] is not None and not C.path(np.atleast_2d(qs), *w)), None)
+    finally:
+        LIM.update(keep)
+        C.grip("open")
+
+
+def exact(C, way, r):
+    """Tolerances on what the rule of the way in asks for exactly, the joint limits, and the fingers at the ends."""
+    good = r["level_deg"] <= 0.05 and r["yaw_deg"] <= 0.05 and r["height_mm"] <= 0.15 and r["centre_mm"] <= 0.05 and r["gap_rad"] <= 0.02
+    for kind, qs, stands, wanted, held in way:
+        qs = np.atleast_2d(qs)
+        good &= bool((np.abs(qs[:, [0, 2, 4, 6]]) <= 3.1001).all() and (np.abs(qs[:, 1] - 0.0175) <= 2.0770).all() and (qs[:, 3] >= -0.1921).all() and (qs[:, 3] <= 3.1001).all()
+                     and (qs[:, 5] >= -1.6931).all() and (qs[:, 5] <= 3.1001).all() and (qs >= C.range[:, 0] - 1e-9).all() and (qs <= C.range[:, 1] + 1e-9).all())
+        if kind == "in":
+            q = max((qs[0], qs[-1]), key=lambda v: C.pose(v)[0][0])              # the end at the cell
+            R = C.pose(q)[1]
+            az = np.degrees(np.arctan2(R[1, 2], R[0, 2])) if abs(R[2, 2]) < 0.5 else np.degrees(np.arctan2(R[1, 0], R[0, 0]))
+            r["direction_deg"] = max(r.get("direction_deg", 0.0), abs((az + 11.25) % 22.5 - 11.25))
+            items, shelf = C.pinch(q, stands)
+            r["pinch_mm"] = [round(min(x, 1000 * y), 2) for x, y in zip(r.get("pinch_mm", (99, 99)), (items, shelf))]
+    return good and r.get("direction_deg", 0) <= 0.05 and r["pinch_mm"][0] >= 1000 * LIM["item"] + 0.5 and r["pinch_mm"][1] >= 1000 * LIM["shelf"] + 0.5
+
+
 def check(a):
     lay = json.load(open(a.run / "layout.json"))
     cells = [tuple(c) for c in lay["layout"]]
@@ -328,11 +389,14 @@ def check(a):
         at = [tuple(c) for c in (lay["unload"][int(key[6:]):] if key.startswith("unload") else cells)]
         target = at[0] if key.startswith("unload") else tuple(plans[key]["target"])
         r.update(target=target, relocations=len(steps) - 1, moves=[], level_deg=0.0, yaw_deg=0.0, height_mm=0.0, centre_mm=0.0, gap_rad=0.0)
-        good, legal = True, True
+        good, legal, grip = True, True, 9.0
         for n, step in enumerate(steps):
             last = n == len(steps) - 1
             way, src, dst, fine = legs(C, step, at, last, key.startswith("unload"), r)
             legal &= fine
+            if n:                                                                # from the ready pose where the step before ended
+                r["gap_rad"] = max(r["gap_rad"], float(np.abs(np.atleast_2d(way[0][1])[0] - end).max()))
+            end = np.atleast_2d(way[-1][1])[-1]
             good &= src == target if last else dst != target and src != target
             if not last:
                 r["moves"].append([src, dst])
@@ -340,8 +404,17 @@ def check(a):
                 if not C.path(np.atleast_2d(qs), stands, wanted, h):
                     good = False
                     r.setdefault("why", []).append([n, kind, C.failed])
+            if not exact(C, way, r):
+                good = False
+                r.setdefault("why", []).append([n, "tolerances"])
+            keep = C.worst
+            C.worst = {}
+            if bad := closed(C, way):
+                good = False
+                r.setdefault("why", []).append([n, bad, "fingers closed", C.failed])
+            grip, C.worst = min(grip, C.worst.get("arm to items", 9)), keep
         r.update(ok=bool(good and legal and (len(steps) - 1 <= a.moves) and (key.startswith("unload") or target == tuple(plans[key]["target"]))), rule_of_the_way_in=bool(legal),
-                 least_mm={k: round(1000 * v, 2) for k, v in C.worst.items()}, pieces=C.pieces, cpu_s=round(time.process_time() - t0, 1))
+                 least_mm={**{k: round(1000 * v, 2) for k, v in C.worst.items()}, "closed hand to items": round(1000 * grip, 2)}, pieces=C.pieces, cpu_s=round(time.process_time() - t0, 1))
         print(json.dumps(r), flush=True)
     name = "check.json" if not a.part else f"check{a.part[0]}.json"
     (a.out / name).write_text(json.dumps(rows))
@@ -351,7 +424,7 @@ def check(a):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("do", choices=("plan", "check"))
+    ap.add_argument("do", choices=("plan", "check", "drop"))
     ap.add_argument("--run", type=Path, required=True, help="folder of sim.realise with layout.json")
     ap.add_argument("--moves", type=int, required=True)
     ap.add_argument("--tables")
@@ -367,4 +440,9 @@ if __name__ == "__main__":
     a = ap.parse_args()
     os.nice(15)
     a.out.mkdir(parents=True, exist_ok=True)
-    plan(a) if a.do == "plan" else check(a)
+    if a.do == "drop":
+        bad, f = {r["key"] for r in json.load(open(a.out / "check.json")) if not r["ok"]}, a.out / "plans.jsonl"
+        f.write_text("".join(x + "\n" for x in f.read_text().splitlines() if json.loads(x)["key"] not in bad))
+        print("dropped", sorted(bad))
+    else:
+        plan(a) if a.do == "plan" else check(a)
